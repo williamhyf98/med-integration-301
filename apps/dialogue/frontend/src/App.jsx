@@ -13,19 +13,19 @@ import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import TableDigitizer from './TableDigitizer.jsx';
-import WarTraumaDemo from './WarTraumaDemo.jsx';
 import DiagnosisWorkspace from './DiagnosisWorkspace.jsx';
 import Gallery3D, { SliceViewer } from './Gallery3D.jsx';
 import { Slideshow3D, Picker3D } from './MedSlideshow.jsx';
 // remarkBreaks 已移除：模型输出使用规范 Markdown 列表语法，remarkBreaks 会在列表项间
 // 插入多余 <br>，破坏列表结构。仅保留 remarkGfm 即可正确渲染。
+// 旧内嵌 WarTraumaDemo.jsx 已弃用入口；战创伤演示改为跳转独立 apps/med-trauma（/med-trauma/）
 
 const { Header, Sider, Content } = Layout;
 
-/** FastAPI API base. Dev server proxies /api to the backend to support remote port forwarding. */
+/** FastAPI API base（网关前缀 /api/dialogue；直连 Vite 时同样可用） */
 const API_BASE = (import.meta.env.VITE_API_BASE && String(import.meta.env.VITE_API_BASE).trim())
   ? String(import.meta.env.VITE_API_BASE).trim().replace(/\/$/, '')
-  : '/api';
+  : '/api/dialogue';
 const ANTAFU_URL = (import.meta.env.VITE_ANTAFU_URL && String(import.meta.env.VITE_ANTAFU_URL).trim())
   ? String(import.meta.env.VITE_ANTAFU_URL).trim()
   : 'https://chat.antafu.com';
@@ -36,6 +36,25 @@ const ENABLE_RAG_DEMO = String(import.meta.env.VITE_ENABLE_RAG_DEMO || '').toLow
 const STABLE_DEMO = String(import.meta.env.VITE_STABLE_DEMO || '').toLowerCase() === 'true';
 // 稳定版保留的任务白名单
 const STABLE_TASK_IDS = ['general', 'war_trauma_diag'];
+
+/** 战创伤演示入口。网关同域用 /med-trauma/；直连 dialogue Vite(:5173) 时改跳 trauma Vite(:5180) */
+const WAR_TRAUMA_APP_URL = (import.meta.env.VITE_WAR_TRAUMA_APP_URL && String(import.meta.env.VITE_WAR_TRAUMA_APP_URL).trim())
+  ? String(import.meta.env.VITE_WAR_TRAUMA_APP_URL).trim()
+  : '';
+
+function openWarTraumaApp() {
+  if (WAR_TRAUMA_APP_URL) {
+    window.location.assign(WAR_TRAUMA_APP_URL);
+    return;
+  }
+  const { protocol, hostname, port } = window.location;
+  // :80/:443/:3080（Node 网关回退）走同域路径；:5173 直连对话前端时必须跨到 :5180
+  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const target = onGateway
+    ? '/med-trauma/'
+    : `${protocol}//${hostname}:5180/med-trauma/`;
+  window.location.assign(target);
+}
 
 const DEMO_SESSION_PREFIX = '[DEMO]';
 const CHAT_SESSION_PREFIX = '[CHAT]';
@@ -695,7 +714,6 @@ const App = () => {
   const [showTableWorkspace, setShowTableWorkspace] = useState(false); // 表格电子化工作台
   const [tableInitialDocId, setTableInitialDocId] = useState(null); // 深链 ?view=sheets&doc=xxx
   const [showGallery3D, setShowGallery3D] = useState(false); // 3D 影像画廊
-  const [showWarTrauma, setShowWarTrauma] = useState(false); // 战创伤辅助演示系统
   const [showDiagnosis, setShowDiagnosis] = useState(false); // 多源输入辅助诊疗智能体
   const [batch3d, setBatch3d] = useState([]); // 本轮对话的 3D 影像批次（聊天顶部幻灯片）
   const [show3dPicker, setShow3dPicker] = useState(false); // 3D 影像选择器
@@ -736,7 +754,8 @@ const App = () => {
         setShowGallery3D(true);
       }
       if (sp.get('view') === 'war-trauma') {
-        setShowWarTrauma(true);
+        openWarTraumaApp();
+        return;
       }
       if (sp.get('view') === 'diagnosis') {
         setShowDiagnosis(true);
@@ -1542,7 +1561,7 @@ const App = () => {
         {/* 包裹层：保证高度 100% 且为 flex 列，使下方历史区域能正确获得可滚动高度 */}
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
         <div style={styles.logo}>
-          <img src="/logo.png" style={styles.logoImg} onError={(e)=>e.target.style.display='none'}/> 
+          <img src={`${import.meta.env.BASE_URL}logo.png`} style={styles.logoImg} onError={(e)=>e.target.style.display='none'}/> 
           <Title level={5} style={{ margin: 0, fontWeight: 600 }}>九格多模态医学助手</Title>
         </div>
 
@@ -1558,9 +1577,13 @@ const App = () => {
           </button>
         )}
 
-        <button style={styles.gallery3dBtn} onClick={() => setShowWarTrauma(true)}>
+        <button
+          style={styles.gallery3dBtn}
+          onClick={openWarTraumaApp}
+          title="打开战创伤演示（/med-trauma/）"
+        >
           <CompassOutlined style={{ color: '#fa541c' }} />
-          <span style={{ fontWeight: 500 }}>战创伤辅助演示</span>
+          <span style={{ fontWeight: 500 }}>战创伤演示</span>
         </button>
 
         <button style={styles.gallery3dBtn} onClick={() => setShowDiagnosis(true)}>
@@ -1944,7 +1967,7 @@ const App = () => {
             <div style={styles.innerBox}>
               {currentSession.msgs.length === 0 && (
                 <div style={{ textAlign: 'center', marginTop: '120px', opacity: 0.6 }}>
-                  <img src="/logo_g9_med.png" style={{width: 258, height: 64, marginBottom: 24, opacity: 1.0}} onError={(e)=>e.target.style.display='none'} />
+                  <img src={`${import.meta.env.BASE_URL}logo_g9_med.png`} style={{width: 258, height: 64, marginBottom: 24, opacity: 1.0}} onError={(e)=>e.target.style.display='none'} />
                   <Title level={3} style={{fontWeight: 600}}>有什么可以帮你的吗？</Title>
                 </div>
               )}
@@ -1956,7 +1979,7 @@ const App = () => {
                   <List.Item style={{ border: 'none', padding: '16px 0', display: 'block' }}>
                     <div style={{ display: 'flex', flexDirection: msg.role === 'user' ? 'row-reverse' : 'row', gap: '16px' }}>
                       <Avatar 
-                        src={msg.role === 'user' ? null : "/logo.png"}
+                        src={msg.role === 'user' ? null : `${import.meta.env.BASE_URL}logo.png`}
                         icon={msg.role === 'user' ? <UserOutlined /> : <RobotOutlined />} 
                         style={{ 
                           backgroundColor: msg.role === 'user' ? 'transparent' : '#f0f0f0', 
@@ -2356,14 +2379,6 @@ const App = () => {
       )}
     </Layout>
   );
-
-  if (showWarTrauma) {
-    return (
-      <WarTraumaDemo
-        onExit={() => setShowWarTrauma(false)}
-      />
-    );
-  }
 
   if (showDiagnosis) {
     return (
