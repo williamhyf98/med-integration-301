@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>G9-V-Med 模型对比展示</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #f5f7fb;
+  color: #1f2329;
+}
+a { color: inherit; }
+button {
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+}
+.app {
+  display: flex;
+  min-height: 100vh;
+}
+.sidebar {
+  width: 320px;
+  min-width: 320px;
+  background: #fff;
+  border-right: 1px solid #e6eaf2;
+  display: flex;
+  flex-direction: column;
+}
+.sidebar-header {
+  padding: 20px 18px 14px;
+  border-bottom: 1px solid #eef1f6;
+}
+.sidebar-header h1 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.sidebar-header p {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+}
+.sidebar-list {
+  padding: 10px;
+  overflow-y: auto;
+}
+.case-item {
+  padding: 12px 12px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  margin-bottom: 8px;
+  background: #fff;
+}
+.case-item:hover {
+  background: #f7f9fc;
+}
+.case-item.active {
+  background: #eef5ff;
+  border-color: #91caff;
+}
+.case-category {
+  font-size: 11px;
+  color: #6b7280;
+  margin-bottom: 4px;
+}
+.case-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.pill {
+  display: inline-block;
+  margin-top: 7px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pill-win {
+  background: #e6fffb;
+  color: #08979c;
+  border: 1px solid #87e8de;
+}
+.pill-both {
+  background: #f6ffed;
+  color: #389e0d;
+  border: 1px solid #b7eb8f;
+}
+.main {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;
+}
+.card {
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 1px 4px rgba(31, 35, 41, 0.06);
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.question-header,
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.question-title {
+  margin: 0;
+  font-size: 18px;
+}
+.question-subtitle {
+  margin: 6px 0 0;
+  color: #6b7280;
+  font-size: 13px;
+}
+.btn-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #d9e0ea;
+  background: #fff;
+  color: #1f2329;
+}
+.btn:hover {
+  background: #f7f9fc;
+}
+.btn-primary {
+  background: #1677ff;
+  color: #fff;
+  border-color: #1677ff;
+}
+.btn-primary:hover {
+  background: #4096ff;
+}
+.btn[disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.gold-answer {
+  display: inline-block;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  color: #ad6800;
+  font-weight: 600;
+  font-size: 13px;
+}
+.question-text,
+.analysis-text,
+.translation-text,
+.empty-text {
+  white-space: pre-wrap;
+  line-height: 1.75;
+  font-size: 14px;
+}
+.question-text {
+  margin-top: 16px;
+}
+.image-list {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.question-img {
+  max-width: 360px;
+  border-radius: 10px;
+  border: 1px solid #e6eaf2;
+}
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.model-title {
+  margin: 0;
+  font-size: 16px;
+}
+.model-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.answer-chip {
+  font-size: 12px;
+  color: #6b7280;
+}
+.result-ok,
+.result-bad {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.result-ok {
+  background: #f6ffed;
+  color: #389e0d;
+  border: 1px solid #b7eb8f;
+}
+.result-bad {
+  background: #fff2f0;
+  color: #cf1322;
+  border: 1px solid #ffccc7;
+}
+.markdownish {
+  margin-top: 16px;
+  font-size: 14px;
+  line-height: 1.75;
+  white-space: normal;
+  word-break: break-word;
+}
+.markdownish pre {
+  margin: 12px 0;
+  padding: 12px;
+  background: #f7f9fc;
+  border-radius: 10px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.markdownish code {
+  background: #f1f3f8;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 13px;
+}
+.section-title {
+  margin: 0 0 14px;
+  font-size: 16px;
+}
+.analysis-grid {
+  display: grid;
+  gap: 12px;
+}
+.analysis-block {
+  border-radius: 10px;
+  padding: 14px;
+  background: #fafcff;
+  border-left: 4px solid #1677ff;
+}
+.analysis-block.base {
+  background: #fffdf6;
+  border-left-color: #faad14;
+}
+.analysis-block.advantage {
+  background: #f6fff7;
+  border-left-color: #52c41a;
+}
+.analysis-label {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4b5563;
+}
+.translation-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f7faff;
+  border: 1px solid #dbeafe;
+}
+.toast {
+  position: fixed;
+  right: 20px;
+  top: 20px;
+  z-index: 1000;
+  max-width: 460px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  color: #fff;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  display: none;
+}
+.toast.show { display: block; }
+.toast-info { background: #1677ff; }
+.toast-error { background: #cf1322; }
+.toast-success { background: #389e0d; }
+.loading,
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  color: #6b7280;
+}
+.muted {
+  color: #6b7280;
+}
+@media (max-width: 1200px) {
+  .two-col {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 900px) {
+  .app {
+    flex-direction: column;
+  }
+  .sidebar {
+    width: 100%;
+    min-width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid #e6eaf2;
+    max-height: 42vh;
+  }
+  .main {
+    padding: 16px;
+  }
+}
+</style>
+</head>
+<body>
+<div id="toast" class="toast"></div>
+<div id="app" class="app"></div>
+<script>
+const DOC_ANALYSIS = {
+  "外胚间充质来源辨析": {
+    result: "G9-V-Med 对 / 基座错",
+    win: true,
+    ft: "G9-V-Med 从神经嵴来源出发，按胚胎层次逐项排除，最终锁定外胚间充质相关结构。",
+    base: "基座也做了来源分析，但把神经嵴/外胚间充质和常见中胚层来源混淆，落到了错误选项。",
+    advantage: '体现 G9-V-Med 的胚胎学知识更稳，能围绕"神经嵴 → 头颈部外胚间充质"的主线做判断，而不是只靠模糊记忆。'
+  },
+  "药物浓度换算题": {
+    result: "双方都对，G9-V-Med 分析更合理",
+    win: false,
+    ft: "G9-V-Med 把百分浓度和小数表达做了对应换算，再解释为什么选项 A 对应常用制剂浓度。",
+    base: "基座也答对了，但更多是在直接陈述常见浓度，换算链路没有 G9-V-Med 那么清楚。",
+    advantage: '这题体现 G9-V-Med 在双方都对时更擅长把"临床常识 + 单位换算"串起来，说明为什么答案成立。'
+  },
+  "统计显著性证据解读": {
+    result: "双方都对，G9-V-Med 分析更合理",
+    win: false,
+    ft: "G9-V-Med 直接引用 OR 和 p-value 来支持 yes 的结论，证据链更像标准论文阅读。",
+    base: "基座也答对了，但论证更散，先讲现象再回到统计结论，层次感稍弱。",
+    advantage: "双方都对，但 G9-V-Med 更像在做 evidence-based summary，能把最关键的统计证据放在前面。"
+  },
+  "导管术后胆固醇栓塞综合征": {
+    result: "双方都对，G9-V-Med 分析更合理",
+    win: false,
+    ft: "G9-V-Med 先把导管史、肾功能下降和全身动脉粥样硬化背景串起来，再落到 cholesterol embolization syndrome。",
+    base: "基座也答对了，但更像标准答案复述；G9-V-Med 的组织方式更像临床推理链。",
+    advantage: '双方都对，但 G9-V-Med 更清晰地展示了"近期血管操作 → 栓子脱落 → 肾损害"的因果链。'
+  },
+  "蛛网膜下腔出血后的并发症判断": {
+    result: "双方都对，G9-V-Med 分析更合理",
+    win: false,
+    ft: "G9-V-Med 先固定 SAH 背景，再围绕题目里的实验室和体液状态线索去判断后续并发症。",
+    base: "基座也答对了，但前面铺了更多泛化鉴别；G9-V-Med 更早收束到题目的关键病理过程。",
+    advantage: "双方都对，但 G9-V-Med 的推理更接近临床决策：先锁定基础病，再看当前最关键的并发问题。"
+  },
+  "细菌培养形态学识别": {
+    result: "G9-V-Med 对 / 基座错",
+    win: true,
+    ft: "G9-V-Med 把液体培养基中的时间序列形态特征和 plague bacillus 的经典描述对上了。",
+    base: "基座看到浑浊、沉淀等现象后落到了更常见但形态不匹配的细菌。",
+    advantage: "体现 G9-V-Med 在高难微生物学题上能利用细粒度实验描述，而不是只靠模糊印象猜答案。"
+  },
+  "高泌乳素血症的诊断链": {
+    result: "双方都对，G9-V-Med 分析更合理",
+    win: false,
+    ft: "G9-V-Med 先用 galactorrhea + 月经紊乱 + 头痛建立 hyperprolactinemia 框架，再自然过渡到 prolactinoma。",
+    base: "基座也答对了，但更快跳到病名；G9-V-Med 把症状到病名的过渡交代得更完整。",
+    advantage: "双方都对，但 G9-V-Med 的解释更像专家出题解析：先立综合征，再落到病因。"
+  },
+  "胎粪污染后的产科急诊处置": {
+    result: "G9-V-Med 对 / 基座错",
+    win: true,
+    ft: "G9-V-Med 抓住了严重胎粪污染、宫口未开全和无法快速阴道结束分娩这三个决定性条件，因此选择立即剖宫产。",
+    base: '基座把注意力放在"可否再等一等"上，给了继续吸氧待产的保守策略。',
+    advantage: "体现 G9-V-Med 在中文临床急诊题里更能识别真正改变处置方向的条件组合。"
+  },
+  "II型呼吸衰竭机制辨析": {
+    result: "G9-V-Med 对 / 基座错",
+    win: true,
+    ft: "G9-V-Med 区分了低氧血症与高碳酸血症的主导机制，明确指出 II 型呼衰核心在肺泡通气下降。",
+    base: "基座把哮喘最常见的 V/Q 失衡直接外推到 II 型呼衰，没有继续区分 CO2 潴留的主因。",
+    advantage: "体现 G9-V-Med 在病理生理机制题上更会做二级区分，而不是只给一个泛化的常见机制。"
+  },
+  "双方都对的胸片实变判断": {
+    result: "双方都对，G9-V-Med 分析更合理",
+    win: false,
+    ft: "G9-V-Med 先描述 boxed region 的 opacity pattern，再说明为什么支持该异常。",
+    base: "基座也答对了，但更像直接贴标签；G9-V-Med 的路径更像放射科式的先看征象再下结论。",
+    advantage: "双方都对，但 G9-V-Med 的视觉解释更像标准影像阅读流程：先征象、后诊断。"
+  }
+};
+
+const GOLD_ANSWERS = {
+  "外胚间充质来源辨析": "C",
+  "药物浓度换算题": "A",
+  "统计显著性证据解读": "A",
+  "导管术后胆固醇栓塞综合征": "B",
+  "蛛网膜下腔出血后的并发症判断": "A",
+  "细菌培养形态学识别": "C",
+  "高泌乳素血症的诊断链": "I",
+  "胎粪污染后的产科急诊处置": "B",
+  "II型呼吸衰竭机制辨析": "A",
+  "双方都对的胸片实变判断": "D"
+};
+
+const MANUAL_PRETRANSLATIONS = {
+  0: {
+    question: `问题：以下哪一种结构来源于外胚间充质？
+选项：
+A. 运动神经元
+B. 骨骼肌
+C. 黑色素细胞
+D. 汗腺
+请从给定选项中选择对应字母作答，并将答案写入一个“\\boxed{}”中。`,
+    models: {
+      "Qwen3.5-9B": `要判断哪一个结构来源于外胚间充质，我们逐项分析它们的胚胎来源：
+
+1. **运动神经元**：属于中枢神经系统（尤其是脊髓），来源于**神经外胚层**（神经管衍生物），不是外胚间充质。
+2. **骨骼肌**：
+   * 身体大多数骨骼肌来源于**轴旁中胚层**（体节）。
+   * 但头颈部的肌肉（鳃弓相关肌群）来源于**外胚间充质**。这是因为神经嵴细胞迁移到咽弓后，可分化为间充质细胞。
+   * 在这类关于外胚间充质的选择题中，头颈部骨骼肌是经典例子。虽然“骨骼肌”这一大类也包含中胚层来源，但在这组备选项中，它仍然是唯一明显包含外胚间充质成分的选项。
+3. **黑色素细胞**：来源于**神经嵴**。虽然神经嵴可以形成外胚间充质，但黑色素细胞本身通常归为神经外胚层谱系的衍生物；严格来说，外胚间充质指的是由神经嵴形成的间充质成分，如结缔组织、骨、软骨和平滑肌等。
+4. **汗腺**：属于皮肤外分泌腺。表皮来源于**外胚层**，躯干部真皮来源于**侧板中胚层**，头颈部部分真皮可与外胚间充质有关，但汗腺本身属于上皮性结构。
+
+**再按标准胚胎学分类看一遍：**
+* 神经嵴细胞主要形成两大类组织：
+  1. **神经外胚层衍生物**：感觉神经元、自主神经元、胶质细胞、黑色素细胞；
+  2. **外胚间充质衍生物**：结缔组织、骨、软骨、平滑肌，以及**头部的骨骼肌**（鳃弓相关）。
+
+再次对照：
+* A 运动神经元：神经外胚层；
+* B 骨骼肌：其中头颈部骨骼肌可来源于外胚间充质；
+* C 黑色素细胞：神经嵴来源，但严格来说通常不归入外胚间充质；
+* D 汗腺：上皮来源。
+
+再确认一次：黑色素细胞虽然来源于神经嵴，但外胚间充质特指其“间充质”部分。黑色素细胞不属于这一类。
+
+因此，本题最佳答案是 B。
+
+**结论：**
+* 运动神经元 → 神经外胚层
+* 头颈部骨骼肌 → 外胚间充质
+* 黑色素细胞 → 神经嵴/神经外胚层谱系
+* 汗腺 → 外胚层上皮
+
+最佳答案：B
+
+\\boxed{B}`
+    }
+  },
+  1: {
+    question: `问题：托吡卡胺的浓度是多少？
+选项：
+A. 0.01
+B. 0.02
+C. 0.03
+D. 0.04
+请从给定选项中选择对应字母作答，并将答案写入一个“\\boxed{}”中。`,
+    models: {
+      "Qwen3.5-9B": `托吡卡胺在眼科用于散瞳和睫状肌麻痹时，标准制剂浓度通常是 **1%**（10 mg/mL）或 **0.5%**（5 mg/mL）。
+
+不过题目给出的选项（0.01、0.02、0.03、0.04）更像是在用**小数形式**表示百分浓度：
+* 1% = 0.01
+* 0.5% = 0.005
+
+在这些选项中，**0.01** 对应最常见的 **1%**。
+
+因此，正确答案是 A。
+
+\\boxed{A}`
+    }
+  },
+  2: {
+    question: `问题：舌下静脉曲张与高血压之间是否存在联系？
+
+背景：既往研究认为舌下静脉曲张与年龄增长、吸烟以及心血管疾病有关。研究发现，舌下静脉曲张与高血压之间存在相关性（OR = 2.25，p<0.002）。在 0 级和 1 级舌下静脉曲张患者中，平均收缩压分别为 123 mmHg 和 132 mmHg（p<0.0001）。舌下静脉曲张提示高血压的阳性预测值为 0.5，阴性预测值为 0.80。
+选项：
+A. 是
+B. 否
+C. 可能
+请从给定选项中选择对应字母作答，并将答案写入一个“\\boxed{}”中。`,
+    models: {
+      "Qwen3.5-9B": `根据题干给出的背景，文中已经明确指出“舌下静脉曲张与高血压存在关联”，并且有统计数据支持（OR = 2.25，p<0.002），同时不同分级患者的平均收缩压也存在显著差异。因此，可以认为二者存在联系。
+
+\\boxed{A}`,
+      "G9-V-Med-0417-49000": `A。
+
+根据题干提供的背景信息，舌下静脉曲张与高血压之间存在统计学显著关联。数据显示 OR = 2.25，p < 0.002，说明有舌下静脉曲张的患者发生高血压的可能性是无该体征者的 2 倍以上。此外，0 级与 1 级舌下静脉曲张患者的平均收缩压分别为 123 mmHg 和 132 mmHg，差异也具有统计学意义（p < 0.0001）。因此，这些证据支持二者之间存在联系。
+
+因此，最终答案是 \\boxed{A}。`
+    }
+  },
+  3: {
+    question: `问题：一名 61 岁男性，因不稳定型心绞痛行急诊心导管检查并植入支架。两周后出现少尿和乏力。患者有 2 型糖尿病和髋关节骨关节炎。入院前长期使用胰岛素和萘普生，介入术后加用阿司匹林、氯吡格雷和美托洛尔。体温 38°C，脉搏 93 次/分，血压 125/85 mmHg。查体可见双足呈斑驳、网状紫色改变。实验室检查：Hb 14 g/dL，WBC 16,400/mm3，中性粒 56%，嗜酸粒 11%，淋巴 31%，单核 2%，血小板 260,000/mm3，ESR 68 mm/h，BUN 25 mg/dL，Cr 4.2 mg/dL。肾活检见血管内梭形空泡。以下哪项最可能是该患者症状的原因？
+选项：
+A. 肾乳头坏死
+B. 胆固醇栓塞
+C. 嗜酸性肉芽肿性多血管炎
+D. 结节性多动脉炎
+请从给定选项中选择对应字母作答，并将答案写入一个“\\boxed{}”中。`,
+    models: {
+      "Qwen3.5-9B": `这位患者的表现非常符合**胆固醇栓塞综合征**（也叫粥样栓塞性肾病）。下面分步骤分析：
+
+1. **诱发事件**：患者刚做过心导管检查和支架植入。这个过程会操作主动脉和冠状动脉，可能把粥样斑块中的胆固醇结晶冲脱下来，随后栓塞到更小的血管，包括肾动脉分支。
+2. **临床表现**：
+   * **肾衰竭**：术后两周出现急性肾损伤（Cr 4.2 mg/dL）和少尿，这是胆固醇栓塞常见的延迟表现。
+   * **皮肤表现**：足部“斑驳、网状紫色改变”就是**网状青斑**，是胆固醇栓塞的典型皮肤体征。
+   * **全身症状**：乏力和发热（38°C）也很常见。
+3. **实验室结果**：
+   * **嗜酸性粒细胞增多**（11%）是胆固醇结晶诱发全身炎症反应的重要线索。
+   * **ESR 升高**提示明显炎症。
+   * **白细胞增多**也支持炎症状态。
+4. **肾活检**：血管内“梭形空泡”几乎具有特征性。这些空泡其实代表胆固醇裂隙，即处理标本时胆固醇溶解后留下的空隙。
+
+**选项分析：**
+* **A. 肾乳头坏死**：糖尿病和 NSAIDs（如萘普生）确实可导致肾乳头坏死，但它通常表现为血尿和腰痛，不能解释网状青斑和活检中的胆固醇裂隙。
+* **B. 胆固醇栓塞**：完全符合近期血管操作、网状青斑、嗜酸性粒细胞增多、ESR 升高以及活检特征。
+* **C. 嗜酸性肉芽肿性多血管炎**：虽然也可出现嗜酸性粒细胞增多，但这里有明确的导管操作诱因，且活检更支持栓塞而不是原发性血管炎。
+* **D. 结节性多动脉炎**：可累及肾动脉，但一般不会出现胆固醇裂隙，也不符合近期血管操作后的栓塞背景。
+
+因此，最可能的病因是胆固醇栓塞。
+
+\\boxed{B}`,
+      "G9-V-Med-0417-49000": `根据临床表现和实验室结果，可以这样逐步分析：
+
+1. **临床背景**：患者 61 岁，合并 2 型糖尿病和骨关节炎，近期刚做过**心导管检查并植入支架**。术后使用了**阿司匹林**和**氯吡格雷**等抗血小板药，既往还长期用 **NSAID（萘普生）**。
+2. **症状特点**：术后两周出现**少尿**（提示急性肾损伤）、**乏力**、**发热**（38°C），并且双足出现典型的**斑驳、网状紫色改变**，这类表现也常被称为“蓝趾综合征”。
+3. **实验室与病理**：
+   * **白细胞增多**，并伴有**嗜酸性粒细胞增多**（11%）。
+   * **ESR 升高**（68 mm/h）。
+   * **急性肾损伤**（Cr 4.2 mg/dL）。
+   * **肾活检**提示血管内出现**梭形空泡**，这实际上代表小动脉中的胆固醇裂隙（胆固醇结晶）。
+4. **病理生理机制**：
+   * 心导管操作很可能把主动脉粥样硬化斑块中的胆固醇结晶冲脱下来，进入体循环。
+   * 这些结晶堵塞肾脏、皮肤等部位的小动脉，同时引发炎症反应。
+   * 双足的网状紫色改变是胆固醇栓塞的典型皮肤表现。
+   * 嗜酸性粒细胞增多和发热则反映了机体对栓子的炎症反应。
+5. **选项分析**：
+   * **A. 肾乳头坏死**：虽与糖尿病和 NSAIDs 有关，但通常表现为血尿和腰痛，不能解释典型皮肤表现和胆固醇裂隙。
+   * **B. 胆固醇栓塞**：与时间线（介入术后）、危险因素（动脉粥样硬化、糖尿病）、皮肤表现（蓝趾/网状青斑）、实验室结果（嗜酸粒增多）和活检所见完全吻合。
+   * **C. 嗜酸性肉芽肿性多血管炎**：虽然也会有嗜酸粒增多，但通常伴哮喘、过敏性鼻炎等表现，活检也不是胆固醇裂隙。
+   * **D. 结节性多动脉炎**：属于中等血管坏死性血管炎，不符合本题这种典型的栓塞性皮肤表现与病理特征。
+
+**结论**：近期血管介入、蓝趾/网状青斑、嗜酸性粒细胞增多以及活检中的胆固醇裂隙，合在一起基本可以确诊为**胆固醇栓塞综合征**。
+
+正确答案是 **B**。
+
+因此，最终答案是 \\boxed{B}。`
+    }
+  },
+  4: {
+    question: `问题：一名 55 岁女性因“1 小时持续不缓解头痛”被送至急诊，头痛在晚餐时突然发生，患者称其为“这辈子最严重的头痛”。急查头颅 CT 平扫明确诊断，CTA 找到出血来源，随后接受外科处理。住院第 3 天，患者出现人物、地点、时间定向障碍，并伴恶心、呕吐。体温 37.6°C，血压 100/60 mmHg，脉搏 112 次/分，呼吸 16 次/分。查体可见皮肤弹性差，毛细血管再充盈时间 4 秒。实验室检查：Na+ 120 mEq/L，Cl- 92 mEq/L，K+ 3.9 mEq/L，HCO3- 26 mEq/L，BUN 32 mg/dL，Cr 1.0 mg/dL。血清渗透压 265，尿渗透压 340，尿钠 44 mEq/L。以下最可能的诊断是？
+选项：
+A. 脑性盐耗综合征
+B. 利尿剂使用过量
+C. 原发性烦渴
+D. 抗利尿激素分泌不当综合征
+请从给定选项中选择对应字母作答，并将答案写入一个“\\boxed{}”中。`,
+    models: {
+      "Qwen3.5-9B": `为了判断最可能的诊断，需要结合临床表现和实验室数据逐步分析。
+
+### 1. 临床背景
+* **病史**：55 岁女性，典型的蛛网膜下腔出血（突发“这辈子最严重的头痛”，CT/CTA 已证实），并已接受手术治疗。
+* **当前情况（第 3 天）**：出现定向障碍、恶心、呕吐、心动过速，并有明显容量不足体征（皮肤弹性差、毛细血管再充盈延长）。
+* **生命体征**：低血压（100/60 mmHg）合并心动过速，提示低血容量。
+
+### 2. 实验室分析
+* **血钠**：120 mEq/L，属于低钠血症。
+* **血清渗透压**：265，提示低渗性低钠血症。
+* **尿渗透压**：340，说明尿液不该这么浓，却仍然处于浓缩状态。
+* **尿钠**：44 mEq/L，偏高，提示存在肾性失钠。
+* **BUN/Cr 比值**：32/1.0 = 32，升高，支持因容量不足导致的肾前性改变。
+
+### 3. 鉴别诊断
+患者属于**低渗性低钠血症**，同时伴有**尿液浓缩**和**明显低血容量**表现（心动过速、低血压、皮肤弹性差、BUN/Cr 升高）。
+
+* **A. 脑性盐耗综合征（CSW）**
+  * **机制**：中枢神经系统损伤（如 SAH）后，肾脏过度丢失钠和水。
+  * **特点**：低血容量、低钠血症、尿钠升高。
+  * **本题是否符合**：完全符合。患者既有 SAH，又有明显低血容量和实验室上的失钠证据。
+
+* **B. 利尿剂过量**
+  * 虽然也会导致低钠和尿钠升高，但题目没有任何使用利尿剂的信息。在 SAH 背景下，CSW 更常见也更特异。
+
+* **C. 原发性烦渴**
+  * 其特点是大量饮水后出现稀释性低钠，肾脏会排出**低渗稀尿**（尿渗透压通常 <100）。
+  * 本题患者尿渗透压 340，且明显低血容量，因此不符合。
+
+* **D. SIADH**
+  * 特点是**容量正常（等容）**的低钠血症，可出现尿液浓缩和尿钠升高。
+  * 虽然 SAH 后也常见 SIADH，但本题患者明显是**低血容量**，因此更支持 CSW。
+
+### 结论
+中枢神经系统损伤（SAH）+ 低渗性低钠血症 + 低血容量 + 尿钠升高，是**脑性盐耗综合征**的经典表现。CSW 和 SIADH 的关键区别就在于：CSW 是低血容量，而 SIADH 是等血容量。
+
+\\boxed{A}`,
+      "G9-V-Med-0417-49000": `根据临床表现和实验室结果，可以这样逐步分析：
+
+1. **临床背景**：患者是一名 55 岁女性，既往发生了蛛网膜下腔出血（突然出现“这辈子最严重的头痛”，并接受了手术处理），现在是住院第 3 天。这正是神经源性并发症常见的时间窗口。
+
+2. **症状分析**：
+   * **神经系统表现**：人物、地点、时间定向障碍提示意识状态受影响，很可能与低钠血症有关。
+   * **容量状态**：患者有明显**低血容量/脱水**表现，包括皮肤弹性差、心动过速（112 次/分）和毛细血管再充盈延长（4 秒）。
+   * **低钠症状**：恶心、呕吐也符合急性或较重低钠血症的表现。
+
+3. **实验室解读**：
+   * **低钠血症**：血钠 120 mEq/L。
+   * **低渗状态**：血清渗透压 265，提示低渗性低钠血症。
+   * **尿液不恰当地浓缩**：尿渗透压 340，说明在这种低渗状态下，肾脏并没有充分稀释尿液。
+   * **尿钠升高**：尿钠 44 mEq/L，提示肾脏没有在积极保钠。
+
+4. **鉴别诊断**：
+   * **SIADH**：是 SAH 后低钠血症的常见原因，但 SIADH 的典型特点是**等血容量**。本题患者明显存在低血容量，因此不支持 SIADH。
+   * **原发性烦渴**：通常尿渗透压会很低（<100），与本题不符。
+   * **利尿剂过量**：也可导致低钠和尿钠升高，但在本题这种近期中枢神经系统出血的背景下，神经源性失钠更有说服力。
+   * **脑性盐耗综合征（CSW）**：其特点正是：
+     * 低钠血症（由于肾性失钠）
+     * 低血容量（因为盐和水一起丢失）
+     * 尿钠升高
+     * 常见于 SAH、颅脑损伤或神经外科手术后
+
+5. **结论**：在近期中枢神经系统出血背景下，同时出现低钠血症、低血容量体征和尿钠升高，这是**脑性盐耗综合征**的典型组合。与 SIADH 的关键区别在于：SIADH 是等血容量，而 CSW 是低血容量。
+
+因此，正确诊断是脑性盐耗综合征。
+
+**A**
+
+因此，最终答案是 \\boxed{A}。`
+    }
+  },
+  5: {
+    question: `问题：某种细菌在液体培养基中可表现为：开始逐渐混浊，24 小时后出现絮状沉淀，48 小时后形成菌膜，轻轻振荡后菌膜会像“钟乳石”一样下沉。这种细菌最可能是：
+选项：
+A. 粘质沙雷菌
+B. 普通变形杆菌
+C. 鼠疫耶尔森菌
+D. 产气肠杆菌
+E. 小肠结肠炎耶尔森菌
+F. 假结核耶尔森菌
+G. 鲑鱼耶尔森菌
+请从给定选项中选择对应字母作答，并将答案写入一个“\\boxed{}”中。`,
+    models: {
+      "Qwen3.5-9B": `题目描述的是一种经典的微生物学培养特征，可用于识别 **粘质沙雷菌（Serratia marcescens）**。
+
+分析如下：
+1. **24 小时后培养液混浊**：提示细菌生长迅速。
+2. **絮状沉淀**：沙雷菌常可产生胶样或黏液样物质，使培养液出现混浊并伴有漂浮絮团。
+3. **48 小时后形成菌膜**：即液面形成菌膜或沉淀层。
+4. **轻轻振荡后呈“钟乳石样”下沉**：这是最具特征性的描述。轻微振荡后，菌体团块会像钟乳石或冰柱一样下垂或沉入液体，据称与其产生特定胞外多糖有关。
+
+此外，**粘质沙雷菌**还以在室温下产生红色色素 prodigiosin 而著名（虽然本题强调的是液体培养形态）。相比之下，**变形杆菌**更典型的是在固体培养基上的“迁徙生长”，而题中其他 **耶尔森菌** 一般不以这种“钟乳石样”液体培养形态著称。
+
+因此，正确选项是 A。
+
+\\boxed{A}`,
+      "G9-V-Med-0417-49000": `正确答案是 **C. 鼠疫耶尔森菌（Yersinia pestis）**。
+
+**逐步分析：**
+
+1. **生长现象**：题目描述了液体培养基中的特征性变化：
+   * **24 小时**：培养液混浊，并出现絮状沉淀；
+   * **48 小时**：液面形成菌膜；
+   * **轻轻振荡**：菌膜会像“钟乳石”一样下沉。
+
+2. **现象识别**：这种“钟乳石样”沉降，是 **鼠疫耶尔森菌** 在液体培养基（如肉汤）中、约 28°C 条件下生长时的经典特征性表现。
+   * 细菌先在液面形成菌膜；
+   * 由于其特定的生长方式和多糖相关结构，轻轻振荡后菌膜不会均匀分散，而是形成丝状下垂，看起来就像钟乳石。
+
+3. **其他选项排除**：
+   * **A. 粘质沙雷菌**：更典型的是在固体培养基上产生红色色素，并不以这种钟乳石样液体培养特征著称。
+   * **B. 普通变形杆菌**：最经典的是在固体平板上的迁徙生长（swarming），不是这种液体培养表现。
+   * **D. 产气肠杆菌**：可导致培养液混浊，但不会形成这种钟乳石样下沉菌膜。
+   * **E、F、G 其他耶尔森菌**：虽然同属耶尔森菌，但这种“钟乳石”现象最经典、最具有指示意义的仍然是 **鼠疫耶尔森菌**。
+
+4. **结论**：题目中的“轻轻振荡后菌膜呈钟乳石样下沉”，是诊断 **鼠疫耶尔森菌** 的关键提示。
+
+**最终答案：**
+\\boxed{C}`
+    }
+  },
+  6: {
+    question: `问题：一名 34 岁女性，过去 6 个月间断出现双侧乳头溢乳，同时月经周期变得不规律，仅来过两次月经。她有性生活，主诉性欲下降，并希望未来怀孕。无用药史，平素健康。无明显视力变化，仅偶有头痛。体检示轻压乳晕可见双侧乳汁样分泌物，乳房未触及明确肿块；双颞侧视野缺损。实验室检查：TSH 2.4 μU/mL，游离 T4 1.4 ng/dL，泌乳素 389 ng/mL；尿妊娠试验阴性。鞍区 MRI 提示一个 18 mm 鞍区肿块，向鞍上延伸并压迫视交叉。以下哪一步最合适？
+选项：
+A. 开始奥曲肽治疗
+B. 开始左甲状腺素替代治疗
+C. 转神经外科评估
+D. 转立体定向放疗
+E. 开始放射治疗
+F. 大剂量糖皮质激素治疗
+G. 紧急经蝶手术
+H. 为备孕开始氯米芬
+I. 开始卡麦角林 0.25 mg 每周两次
+J. 开始溴隐亭 2.5 mg 每日一次
+请从给定选项中选择对应字母作答，并将答案写入一个“\\boxed{}”中。`,
+    models: {
+      "Qwen3.5-9B": `这位患者表现出典型的**泌乳素瘤（prolactinoma）**特征。支持诊断的关键点包括：
+
+1. **高泌乳素血症**：泌乳素 389 ng/mL，明显升高（正常一般 <25 ng/mL）。当泌乳素 >200 ng/mL 时，高度提示泌乳素分泌性腺瘤。
+2. **临床症状**：溢乳、月经减少/紊乱以及性欲下降，都是高泌乳素血症抑制 GnRH 后的典型结果。
+3. **影像学表现**：MRI 显示 18 mm 的鞍区肿块并向鞍上延伸、压迫视交叉，属于**大腺瘤**（>10 mm）。
+4. **视野缺损**：双颞侧视野缺损提示视交叉受压。
+
+**治疗分析：**
+* **泌乳素瘤的一线治疗**，无论肿瘤大小，通常都是多巴胺激动剂。相比溴隐亭，**卡麦角林**疗效更好、副作用更少，也更方便。
+* 治疗目标包括：缩小肿瘤、降低泌乳素、恢复生育功能并改善视野受压症状。
+* 即使存在视野缺损，很多患者仍然首先尝试多巴胺激动剂，因为它往往能较快缩小肿瘤并改善视功能。除非出现急性、严重、快速进展的视觉恶化，否则通常不把手术作为第一步。
+* **选项 I（卡麦角林 0.25 mg 每周两次）**代表标准的起始治疗方案。
+* **选项 G（紧急经蝶手术）**通常用于对药物无反应、不能耐受药物、出现垂体卒中或急性重度视力损害等情况。
+* **B（左甲状腺素）**不对，因为甲状腺功能正常。
+* **A（奥曲肽）**主要用于生长激素瘤或部分 ACTH 瘤。
+* **H（氯米芬）**只解决生育问题，不能处理肿瘤本身。
+* **D/E（放疗）**一般属于药物和手术失败后的后线方案。
+
+因此，下一步最合适的是先使用多巴胺激动剂进行药物治疗。
+
+\\boxed{I}`,
+      "G9-V-Med-0417-49000": `根据临床表现和检查结果，可以这样逐步分析：
+
+1. **诊断判断**：患者有典型的**高泌乳素血症**表现，包括溢乳、月经稀发/紊乱和性欲下降。实验室检查显示泌乳素明显升高（389 ng/mL），妊娠试验阴性；TSH 和游离 T4 正常，因此可以排除原发性甲减导致的继发性高泌乳素血症。
+2. **病因判断**：MRI 发现一个 **18 mm 的鞍区肿块**，并向鞍上延伸压迫视交叉。大于 10 mm 的垂体腺瘤属于**大腺瘤（macroadenoma）**，而视交叉受压正好解释了双颞侧视野缺损。
+3. **病理本质**：较大的垂体肿块 + 明显升高的泌乳素，最符合**泌乳素瘤**。
+4. **治疗选择**：
+   * **一线治疗**：泌乳素瘤的首选治疗是**多巴胺激动剂**（如卡麦角林或溴隐亭）。这类药物不仅能降低泌乳素水平，还常能显著缩小肿瘤，恢复排卵和生育能力，并改善视交叉受压症状。
+   * **各选项比较**：
+     * **卡麦角林（I）**：长效、多数情况下疗效更好、耐受性更佳，是首选。
+     * **溴隐亭（J）**：也有效，但通常次于卡麦角林。
+     * **手术（C、G）**：一般用于药物无效、不能耐受药物，或出现急性、快速加重的视力问题时。本题虽有视野缺损，但没有提示急性严重恶化，因此不是第一步。
+     * **放疗（D、E）**：通常用于药物和手术都失败后的后线治疗。
+     * **奥曲肽（A）**：主要用于生长激素瘤，不适用于泌乳素瘤。
+     * **左甲状腺素（B）**：甲状腺功能正常，不需要。
+     * **氯米芬（H）**：只能改善受孕机会，不能解决肿瘤和高泌乳素本身。
+     * **糖皮质激素（F）**：多用于垂体卒中或肾上腺功能不全，本题不符合。
+
+**结论**：最合适的下一步是开始使用多巴胺激动剂治疗，而其中**卡麦角林**因疗效和耐受性更优，为首选药物。
+
+**正确答案**：**I**
+
+因此，最终答案是 \\boxed{I}。`
+    }
+  },
+  9: {
+    question: `问题：根据这张 X 线图像中方框标出的区域，最可能提示以下哪一种异常？
+选项：
+A. 肺纤维化
+B. 骨折
+C. 弥漫性肺结节
+D. 肺实变
+请从给定选项中选择对应字母作答，并将答案写入一个“\\boxed{}”中。`,
+    models: {
+      "Qwen3.5-9B": `根据这张胸片的分析：
+
+1. **影像观察**：红框位于左下肺野。在该区域可以看到明显的高密度影（更白），与周围正常含气肺组织相比，原本应当较黑的肺野被一片模糊发白的密度影取代。
+2. **解剖学特征**：这片高密度影遮盖了左侧心缘和左侧膈肌边界，这就是典型的“**轮廓征（silhouette sign）**”。其中膈肌边界消失尤其提示病变位于左下叶。
+3. **选项分析**：
+   * **A. 肺纤维化**：通常表现为网状或网结节状阴影，并常伴容积缩小和结构扭曲；而本图最突出的表现是一大片致密、融合性的白影。
+   * **B. 骨折**：红框范围内的肋骨和锁骨看起来完整，没有明显骨皮质中断。
+   * **C. 弥漫性肺结节**：应表现为多发、散在的小圆形阴影；本图看到的是大片融合性密度增高，不符合。
+   * **D. 肺实变**：肺泡内被液体、脓液、血液或细胞充填后，会在 X 线上表现为较均一的密度增高影，并遮挡肺纹理以及相邻结构（如膈肌和心缘）。红框中的表现正是肺实变的典型影像学特征，常见于肺炎。
+
+因此，这张图最提示的是**肺实变**。
+
+\\boxed{D}`,
+      "G9-V-Med-0417-49000": `要判断异常类型，可以逐项分析：
+
+- **A. 肺纤维化**：通常表现为网状影或蜂窝样改变，而不是这里看到的这种大片致密阴影。
+- **B. 骨折**：方框主要位于肺野区域，而不是骨性结构，且没有明显骨折迹象。
+- **C. 弥漫性肺结节**：肺结节通常是多个小而离散的高密度影；本图显示的是较大、较融合的一片密度增高，不符合。
+- **D. 肺实变**：肺实变表现为肺野内均匀、致密的阴影，多由液体、脓液或细胞充填肺泡引起。方框中的高密度影正与肺实变相符。
+
+答案：D
+\\boxed{D}`
+    }
+  }
+};
+
+const state = {
+  cases: [],
+  selectedIndex: 0,
+  loading: true,
+  rerunning: false,
+  translationCache: {},
+  translationTextByKey: {},
+  translationVisible: {},
+  translationLoading: {},
+  translationSources: {},
+  error: ""
+};
+
+function showToast(text, type = "info") {
+  const el = document.getElementById("toast");
+  el.textContent = text;
+  el.className = `toast toast-${type} show`;
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => {
+    el.className = `toast toast-${type}`;
+  }, 2800);
+}
+
+function escapeHtml(text) {
+  return String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderMarkdownish(text) {
+  const escaped = escapeHtml(text || "");
+  const codeBlocks = [];
+  let html = escaped.replace(/```([\s\S]*?)```/g, (_, code) => {
+    const idx = codeBlocks.push(`<pre><code>${code.trim()}</code></pre>`) - 1;
+    return `@@CODEBLOCK_${idx}@@`;
+  });
+  html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  html = html.replace(/\n/g, "<br>");
+  html = html.replace(/@@CODEBLOCK_(\d+)@@/g, (_, idx) => codeBlocks[Number(idx)] || "");
+  return html;
+}
+
+function extractAnswer(text) {
+  if (!text) return "?";
+  let m = text.match(/boxed\{([A-Ja-j])\}/);
+  if (m) return m[1].toUpperCase();
+  m = text.match(/\\boxed\{([A-Ja-j])\}/);
+  if (m) return m[1].toUpperCase();
+  const tail = text.slice(-300);
+  m = tail.match(/(?:correct|final)\s*(?:answer|选项)[:\s]*\**\s*([A-Ja-j])\b/i);
+  if (m) return m[1].toUpperCase();
+  m = tail.match(/答案[：:]\s*\**\s*([A-Ja-j])\b/);
+  if (m) return m[1].toUpperCase();
+  m = tail.match(/\*\*([A-Ja-j])[\.\s\*]/);
+  if (m) return m[1].toUpperCase();
+  if (text.trim().length <= 3) {
+    m = text.trim().match(/^([A-Ja-j])\.?$/);
+    if (m) return m[1].toUpperCase();
+  }
+  return "?";
+}
+
+function looksEnglish(text) {
+  const trimmed = String(text || "").trim();
+  if (!trimmed) return false;
+  const chineseCount = (trimmed.match(/[\u4e00-\u9fff]/g) || []).length;
+  const asciiLetterCount = (trimmed.match(/[A-Za-z]/g) || []).length;
+  const englishWordCount = (trimmed.match(/[A-Za-z]{3,}/g) || []).length;
+  if (englishWordCount >= 8) return true;
+  if (chineseCount >= 10 && chineseCount * 2 >= asciiLetterCount) return false;
+  return /^[A-Za-z]/.test(trimmed) && asciiLetterCount >= 8;
+}
+
+function getTitle(caseKey) {
+  const parts = String(caseKey || "").split(": ");
+  return parts.length > 1 ? parts[parts.length - 1] : caseKey;
+}
+
+function getCategory(caseKey) {
+  const m = String(caseKey || "").match(/^(.+?)\s*-\s*例/);
+  return m ? m[1] : "";
+}
+
+function getQuestionTranslationKey(item, fallbackIndex) {
+  return `question:${item.case_index ?? fallbackIndex}`;
+}
+
+function getModelTranslationKey(item, modelName, fallbackIndex) {
+  const prefix = modelName === "Qwen3.5-9B" ? "base" : "g9v";
+  return `${prefix}:${item.case_index ?? fallbackIndex}`;
+}
+
+function syncTranslationSource(key, text) {
+  const sourceText = text || "";
+  state.translationSources[key] = sourceText;
+  if (state.translationTextByKey[key] && state.translationTextByKey[key] !== sourceText) {
+    delete state.translationCache[key];
+    delete state.translationTextByKey[key];
+    state.translationVisible[key] = false;
+  }
+}
+
+function seedPretranslatedContent(cases) {
+  for (let i = 0; i < cases.length; i += 1) {
+    const item = cases[i];
+    const translations = item.translations || {};
+    const manualTranslations = MANUAL_PRETRANSLATIONS[item.case_index ?? i] || {};
+    const questionKey = getQuestionTranslationKey(item, i);
+    if (translations.question) {
+      state.translationCache[questionKey] = translations.question;
+      state.translationTextByKey[questionKey] = item.question || "";
+    }
+    if (manualTranslations.question) {
+      state.translationCache[questionKey] = manualTranslations.question;
+      state.translationTextByKey[questionKey] = item.question || "";
+    }
+    const modelTranslations = translations.models || {};
+    for (const [modelName, translation] of Object.entries(modelTranslations)) {
+      const modelKey = getModelTranslationKey(item, modelName, i);
+      state.translationCache[modelKey] = translation;
+      state.translationTextByKey[modelKey] = (item.models && item.models[modelName]) || "";
+    }
+    const manualModelTranslations = manualTranslations.models || {};
+    for (const [modelName, translation] of Object.entries(manualModelTranslations)) {
+      const modelKey = getModelTranslationKey(item, modelName, i);
+      state.translationCache[modelKey] = translation;
+      state.translationTextByKey[modelKey] = (item.models && item.models[modelName]) || "";
+    }
+  }
+}
+
+async function fetchJson(url, options) {
+  const rsp = await fetch(url, options);
+  const text = await rsp.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch (err) {
+    data = { detail: text || String(err) };
+  }
+  if (!rsp.ok) {
+    throw new Error(data.detail || `HTTP ${rsp.status}`);
+  }
+  return data;
+}
+
+async function loadCases() {
+  state.loading = true;
+  state.error = "";
+  render();
+  try {
+    const data = await fetchJson("/eval/cases");
+    state.cases = data.cases || [];
+    seedPretranslatedContent(state.cases);
+    state.selectedIndex = 0;
+  } catch (err) {
+    state.error = err.message || String(err);
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+async function rerunCurrentCase() {
+  const current = state.cases[state.selectedIndex];
+  if (!current) return;
+  const caseIndex = current.case_index;
+  if (caseIndex === null || caseIndex === undefined) {
+    showToast("当前案例缺少 case_index，无法重新推理。", "error");
+    return;
+  }
+  state.rerunning = true;
+  render();
+  try {
+    const fd = new FormData();
+    fd.append("case_index", String(caseIndex));
+    const data = await fetchJson("/rerun-case", { method: "POST", body: fd });
+    current.models = Object.assign({}, current.models || {}, data.results || {});
+    const modelTranslations = data.translations || {};
+    for (const [modelName, translation] of Object.entries(modelTranslations)) {
+      if (!translation) continue;
+      const key = getModelTranslationKey(current, modelName, state.selectedIndex);
+      state.translationCache[key] = translation;
+      state.translationTextByKey[key] = current.models[modelName] || "";
+    }
+    showToast("重新推理完成。", "success");
+  } catch (err) {
+    showToast(`重新推理失败：${err.message || err}`, "error");
+  } finally {
+    state.rerunning = false;
+    render();
+  }
+}
+
+async function toggleTranslation(key) {
+  if (state.translationCache[key] && state.translationTextByKey[key] === state.translationSources[key]) {
+    state.translationVisible[key] = !state.translationVisible[key];
+    render();
+    return;
+  }
+  const text = state.translationSources[key];
+  if (!text) return;
+  state.translationLoading[key] = true;
+  render();
+  try {
+    const fd = new FormData();
+    fd.append("text", text.slice(0, 4000));
+    const data = await fetchJson("/translate", { method: "POST", body: fd });
+    state.translationCache[key] = data.translation || "";
+    state.translationTextByKey[key] = text;
+    state.translationVisible[key] = true;
+  } catch (err) {
+    showToast(`翻译失败：${err.message || err}`, "error");
+  } finally {
+    state.translationLoading[key] = false;
+    render();
+  }
+}
+
+function renderTranslationButton(key, text) {
+  if (!looksEnglish(text)) return "";
+  syncTranslationSource(key, text);
+  const loading = !!state.translationLoading[key];
+  const visible = !!state.translationVisible[key];
+  const translated = state.translationCache[key];
+  return `
+    <div style="margin-top:12px;">
+      <button class="btn" data-action="translate" data-key="${escapeHtml(key)}" ${loading ? "disabled" : ""}>
+        ${loading ? "翻译中..." : (visible ? "隐藏翻译" : "翻译为中文")}
+      </button>
+      ${visible && translated ? `<div class="translation-box"><div class="translation-text">${escapeHtml(translated)}</div></div>` : ""}
+    </div>
+  `;
+}
+
+function renderModelCard(current, modelName, label, translationKey) {
+  const output = (current.models && current.models[modelName]) || "";
+  const title = getTitle(current.case_key);
+  const goldAnswer = GOLD_ANSWERS[title] || "?";
+  const extracted = extractAnswer(output);
+  const correct = extracted === goldAnswer;
+  return `
+    <section class="card">
+      <div class="panel-header">
+        <div>
+          <h3 class="model-title">${escapeHtml(label)}</h3>
+        </div>
+        ${
+          output
+            ? `<div class="model-meta">
+                <span class="answer-chip">提取答案: ${escapeHtml(extracted)}</span>
+                <span class="${correct ? "result-ok" : "result-bad"}">${correct ? "✓ 正确" : "✗ 错误"}</span>
+               </div>`
+            : ""
+        }
+      </div>
+      ${
+        output
+          ? `<div class="markdownish">${renderMarkdownish(output)}</div>${renderTranslationButton(translationKey, output)}`
+          : `<div class="empty-text muted">暂无输出</div>`
+      }
+    </section>
+  `;
+}
+
+function renderAnalysis(title) {
+  const analysis = DOC_ANALYSIS[title];
+  if (!analysis) return "";
+  return `
+    <section class="card">
+      <div class="panel-header" style="margin-bottom:14px;">
+        <h3 class="section-title" style="margin:0;">文档分析</h3>
+        <span class="pill ${analysis.win ? "pill-win" : "pill-both"}">${escapeHtml(analysis.result)}</span>
+      </div>
+      <div class="analysis-grid">
+        <div class="analysis-block">
+          <div class="analysis-label">G9-V-Med 分析摘要</div>
+          <div class="analysis-text">${escapeHtml(analysis.ft)}</div>
+        </div>
+        <div class="analysis-block base">
+          <div class="analysis-label">基座分析摘要</div>
+          <div class="analysis-text">${escapeHtml(analysis.base)}</div>
+        </div>
+        <div class="analysis-block advantage">
+          <div class="analysis-label">这道题体现的优势</div>
+          <div class="analysis-text">${escapeHtml(analysis.advantage)}</div>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderMain() {
+  if (state.loading) {
+    return `<main class="main"><div class="loading">正在加载案例数据...</div></main>`;
+  }
+  if (state.error) {
+    return `<main class="main"><section class="card"><div class="empty-text">加载失败：${escapeHtml(state.error)}</div></section></main>`;
+  }
+  if (!state.cases.length) {
+    return `<main class="main"><section class="card"><div class="empty">当前没有可展示的评测数据。</div></section></main>`;
+  }
+
+  const current = state.cases[state.selectedIndex] || state.cases[0];
+  const title = getTitle(current.case_key);
+  const category = getCategory(current.case_key);
+  const goldAnswer = GOLD_ANSWERS[title] || "?";
+  const questionTranslationKey = getQuestionTranslationKey(current, state.selectedIndex);
+
+  return `
+    <main class="main">
+      <section class="card">
+        <div class="question-header">
+          <div>
+            <h2 class="question-title">${escapeHtml(title)}</h2>
+            <div class="question-subtitle">${escapeHtml(category)}</div>
+          </div>
+          <div class="btn-row">
+            <span class="gold-answer">标准答案: ${escapeHtml(goldAnswer)}</span>
+            <button class="btn btn-primary" data-action="rerun" ${state.rerunning ? "disabled" : ""}>
+              ${state.rerunning ? "重新推理中..." : "重新推理"}
+            </button>
+          </div>
+        </div>
+        <div class="question-text">${escapeHtml(current.question || "")}</div>
+        ${
+          Array.isArray(current.images) && current.images.length
+            ? `<div class="image-list">${current.images.map((img, idx) => `<img class="question-img" alt="case-${idx}" src="data:image/png;base64,${img}" />`).join("")}</div>`
+            : ""
+        }
+        ${renderTranslationButton(questionTranslationKey, current.question || "")}
+      </section>
+
+      <div class="two-col">
+        ${renderModelCard(current, "Qwen3.5-9B", "Qwen3.5-9B（基座）", getModelTranslationKey(current, "Qwen3.5-9B", state.selectedIndex))}
+        ${renderModelCard(current, "G9-V-Med-0417-49000", "G9-V-Med", getModelTranslationKey(current, "G9-V-Med-0417-49000", state.selectedIndex))}
+      </div>
+
+      ${renderAnalysis(title)}
+    </main>
+  `;
+}
+
+function renderSidebar() {
+  const items = state.cases.map((item, idx) => {
+    const title = getTitle(item.case_key);
+    const category = getCategory(item.case_key);
+    const analysis = DOC_ANALYSIS[title];
+    const active = idx === state.selectedIndex ? "active" : "";
+    return `
+      <button class="case-item ${active}" data-action="select-case" data-index="${idx}">
+        <div class="case-category">${escapeHtml(category)}</div>
+        <div class="case-title">${escapeHtml(title)}</div>
+        ${
+          analysis
+            ? `<span class="pill ${analysis.win ? "pill-win" : "pill-both"}">${analysis.win ? "G9-V-Med 赢" : "双方都对"}</span>`
+            : ""
+        }
+      </button>
+    `;
+  }).join("");
+
+  return `
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h1>G9-V-Med 模型对比</h1>
+        <p>10 类医学任务 · Qwen3.5-9B vs G9-V-Med</p>
+      </div>
+      <div class="sidebar-list">
+        ${items || `<div class="muted">暂无案例</div>`}
+      </div>
+    </aside>
+  `;
+}
+
+function render() {
+  state.translationSources = {};
+  const app = document.getElementById("app");
+  app.innerHTML = `${renderSidebar()}${renderMain()}`;
+}
+
+document.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-action]");
+  if (!target) return;
+  const action = target.getAttribute("data-action");
+  if (action === "select-case") {
+    const idx = Number(target.getAttribute("data-index"));
+    if (!Number.isNaN(idx)) {
+      state.selectedIndex = idx;
+      render();
+    }
+    return;
+  }
+  if (action === "rerun") {
+    rerunCurrentCase();
+    return;
+  }
+  if (action === "translate") {
+    const key = target.getAttribute("data-key");
+    toggleTranslation(key);
+  }
+});
+
+render();
+loadCases();
+</script>
+</body>
+</html>

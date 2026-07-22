@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Stop dialogue demo tmux session and leftover managed vLLM workers.
+set -u
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+BACKEND_DIR="$REPO_ROOT/apps/dialogue/backend"
+FRONTEND_DIR="$REPO_ROOT/apps/dialogue/frontend"
+SESSION="${SESSION:-med-display-backend}"
+
+echo "Stopping tmux session: $SESSION"
+if tmux has-session -t "$SESSION" 2>/dev/null; then
+  tmux send-keys -t "$SESSION:backend" C-c 2>/dev/null || true
+  tmux send-keys -t "$SESSION:frontend" C-c 2>/dev/null || true
+  sleep 2
+  tmux kill-session -t "$SESSION" 2>/dev/null || true
+  echo "tmux session killed"
+else
+  echo "tmux session not found"
+fi
+
+for p in $(ss -tlnp 2>/dev/null | awk '/:81[0-4][0-9]/ {print}' | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | sort -u); do
+  cmd=$(ps -p "$p" -o args= 2>/dev/null || true)
+  case "$cmd" in
+    *vllm.entrypoints.openai.api_server*|*VLLM::Worker*)
+      echo "Killing leftover PID $p"
+      kill "$p" 2>/dev/null || true
+      ;;
+  esac
+done
+
+pkill -f "$BACKEND_DIR/serve_vllm.py" 2>/dev/null || true
+pkill -f "vite.*$FRONTEND_DIR" 2>/dev/null || true
+
+echo "Stop done. Check: ss -tln | grep -E ':5173|:8000|:81'"

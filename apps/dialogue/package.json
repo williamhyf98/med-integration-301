@@ -1,0 +1,13 @@
+{
+  "name": "med-integration-301-dialogue",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Dialogue app package entry — real Vite app lives in ./frontend",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev -- --host 0.0.0.0 --port 5173",
+    "dev:rag": "npm --prefix frontend run dev:rag",
+    "dev:full": "npm --prefix frontend run dev:full",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview"
+  }
+}

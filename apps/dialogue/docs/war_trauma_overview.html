@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>战创伤综合救治 · 一页说明</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #6b7688; display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; padding: 24px;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #2a3a52;
+  }
+  .slide {
+    width: 1280px; height: 720px; background: #f4f7fc; border-radius: 8px; overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,.35); display: flex; flex-direction: column;
+    background-image: radial-gradient(1100px 460px at 50% -12%, #ffffff, #eef3fb 55%, #e7eef8);
+  }
+  /* header */
+  .hd { display: flex; align-items: center; gap: 14px; padding: 16px 30px 12px; }
+  .logo { width: 46px; height: 46px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(135deg,#2f7bff,#1442a8); color: #fff; font-weight: 800; font-size: 17px;
+    box-shadow: 0 4px 14px rgba(47,123,255,.4); }
+  .hd .t { font-size: 25px; font-weight: 800; color: #16243d; letter-spacing: .5px; }
+  .hd .s { font-size: 12.5px; color: #6b7c97; margin-top: 3px; }
+  .hd .rule { margin-left: auto; text-align: right; font-size: 11px; color: #7a8aa6; line-height: 1.5; }
+  .hd .rule b { color: #2f5fbf; }
+  /* main columns */
+  .main { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; padding: 4px 24px 6px; }
+  .col { background: #fff; border: 1px solid #e2e8f2; border-radius: 12px; padding: 13px 15px;
+    box-shadow: 0 4px 16px rgba(40,60,100,.06); display: flex; flex-direction: column; }
+  .ch { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .ci { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 13px; }
+  .ct { font-size: 15px; font-weight: 800; color: #1c2c47; }
+  .cs { font-size: 10.5px; color: #8294af; margin-left: auto; }
+  .lbl { font-size: 11px; font-weight: 700; color: #41557a; margin: 7px 0 4px; }
+  .li { font-size: 11.3px; color: #3a4a64; line-height: 1.5; margin: 2px 0; padding-left: 12px; position: relative; }
+  .li::before { content: "·"; position: absolute; left: 3px; color: #2f7bff; font-weight: 800; }
+
+  /* echelon ladder */
+  .lad { display: flex; align-items: stretch; gap: 3px; margin: 3px 0 2px; }
+  .lst { flex: 1; border-radius: 7px; padding: 6px 4px; text-align: center; color: #fff; }
+  .lst .lv { font-size: 13px; font-weight: 800; }
+  .lst .nm { font-size: 9.5px; font-weight: 600; margin-top: 1px; }
+  .lst .tm { font-size: 8.5px; opacity: .92; margin-top: 1px; }
+  .arw { align-self: center; color: #b7c4da; font-weight: 800; font-size: 13px; }
+  .flow { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .fchip { font-size: 10px; font-weight: 600; color: #2f4468; background: #eef3fb; border: 1px solid #dbe4f1;
+    border-radius: 999px; padding: 2px 8px; }
+  .fchip .n { color: #7a8aa6; font-weight: 700; }
+
+  /* pipeline (system) */
+  .pipe { display: flex; align-items: center; gap: 4px; margin: 3px 0; }
+  .pbox { flex: 1; text-align: center; font-size: 10px; font-weight: 700; color: #0b6e75;
+    background: #e8faf6; border: 1px solid #bfe3dd; border-radius: 7px; padding: 5px 3px; }
+  .seg { font-size: 10.6px; color: #33425c; line-height: 1.5; margin: 2px 0; padding-left: 15px; position: relative; }
+  .seg b { color: #16335f; }
+  .seg .k { position: absolute; left: 0; top: 0; width: 12px; height: 12px; border-radius: 3px; font-size: 8px;
+    color: #fff; display: grid; place-items: center; font-weight: 800; background: #2f7bff; }
+  .tri { display: flex; gap: 5px; margin-top: 6px; }
+  .tchip { flex: 1; text-align: center; font-size: 10px; font-weight: 800; color: #fff; border-radius: 6px; padding: 4px 2px; }
+
+  /* eval bars */
+  .bar { display: flex; align-items: center; gap: 7px; margin: 3.5px 0; }
+  .bar .bn { width: 74px; font-size: 10.3px; font-weight: 600; color: #3a4a64; text-align: right; flex-shrink: 0; }
+  .bar .bt { flex: 1; background: #eef3fb; border-radius: 5px; height: 15px; position: relative; overflow: hidden; }
+  .bar .bf { height: 100%; border-radius: 5px; display: flex; align-items: center; justify-content: flex-end;
+    padding-right: 5px; color: #fff; font-size: 9.5px; font-weight: 800; }
+  .dims { display: flex; flex-wrap: wrap; gap: 3px; }
+  .dim { font-size: 9.3px; font-weight: 700; color: #3f63c8; background: rgba(47,123,255,.1);
+    border: 1px solid rgba(47,123,255,.28); border-radius: 5px; padding: 1.5px 6px; }
+  .three { display: flex; gap: 5px; margin: 3px 0 4px; }
+  .tcard { flex: 1; background: #fafbfe; border: 1px solid #e5ebf5; border-radius: 7px; padding: 5px 6px; text-align: center; }
+  .tcard .tt { font-size: 10px; font-weight: 800; color: #1c2c47; }
+  .tcard .td { font-size: 8.6px; color: #7a8aa6; margin-top: 1px; line-height: 1.3; }
+
+  /* footer loop */
+  .ft { padding: 8px 26px 14px; }
+  .loop { display: flex; align-items: center; gap: 6px; background: #16243d; border-radius: 10px; padding: 9px 16px; }
+  .lp { font-size: 12px; font-weight: 800; color: #fff; }
+  .lp.g { color: #6fe3c0; } .lp.b { color: #7db4ff; } .lp.o { color: #ffcf8a; }
+  .lparw { color: #5a6b85; font-weight: 800; }
+  .kpis { margin-left: auto; display: flex; gap: 16px; }
+  .kpi { text-align: center; }
+  .kpi .kv { font-size: 16px; font-weight: 800; color: #fff; }
+  .kpi .kn { font-size: 9px; color: #9fb0cf; margin-top: 1px; }
+  .foot-note { font-size: 8.5px; color: #94a3bd; text-align: center; margin-top: 6px; }
+</style>
+</head>
+<body>
+  <div class="slide">
+    <!-- header -->
+    <div class="hd">
+      <div class="logo">九格</div>
+      <div>
+        <div class="t">战创伤多模态智能辅助救治 · 综合方案</div>
+        <div class="s">分级救治全链路 · 多模态感知与结构化处置 · 严谨评测体系</div>
+      </div>
+      <div class="rule">依据《<b>战伤救治规则（2024）</b>》分级救治体系<br>数据源：真实战创伤伤情样本（1932 训练 / 1054 评测 / 1388 创面图）</div>
+    </div>
+
+    <!-- 3 columns -->
+    <div class="main">
+      <!-- 业务主线 -->
+      <div class="col">
+        <div class="ch"><span class="ci" style="background:linear-gradient(135deg,#2f7bff,#1c4fb0)">1</span>
+          <span class="ct">业务主线 · 分级救治</span></div>
+        <div class="lbl">四级救治阶梯（时效救治）</div>
+        <div class="lad">
+          <div class="lst" style="background:#e5484d"><div class="lv">Ⅰ</div><div class="nm">战现场急救</div><div class="tm">白金十分钟</div></div>
+          <span class="arw">›</span>
+          <div class="lst" style="background:#e8973a"><div class="lv">Ⅱ</div><div class="nm">早期救治</div><div class="tm">黄金一小时</div></div>
+          <span class="arw">›</span>
+          <div class="lst" style="background:#2f7bff"><div class="lv">Ⅲ</div><div class="nm">专科治疗</div><div class="tm">≤6 小时</div></div>
+          <span class="arw">›</span>
+          <div class="lst" style="background:#0e9e9e"><div class="lv">Ⅳ</div><div class="nm">康复治疗</div><div class="tm">系统康复</div></div>
+        </div>
+        <div class="lbl">同一伤员 · 多场景连续流转</div>
+        <div class="flow">
+          <span class="fchip"><span class="n">①</span> 伤员发生地</span>
+          <span class="fchip"><span class="n">②</span> 野战分类场</span>
+          <span class="fchip"><span class="n">③</span> 重伤救治组</span>
+          <span class="fchip"><span class="n">④</span> 收容处置组</span>
+          <span class="fchip"><span class="n">⑤</span> 手术组</span>
+        </div>
+        <div class="lbl">贯穿作业循环</div>
+        <div class="li">检伤评估 → 分类（伤标 红/黄/绿/黑）</div>
+        <div class="li">救治处置 → 后送（紧急/优先/常规）</div>
+        <div class="li" style="margin-top:auto; color:#7a8aa6; font-size:10.3px">「逐级优化、连续继承」，救送结合、边复苏边后送</div>
+      </div>
+
+      <!-- 系统能力 -->
+      <div class="col">
+        <div class="ch"><span class="ci" style="background:linear-gradient(135deg,#0e9e9e,#0b7d8a)">2</span>
+          <span class="ct">系统能力 · 多模态处置</span><span class="cs">演示系统</span></div>
+        <div class="pipe">
+          <div class="pbox">多模态感知<br><span style="font-weight:600;color:#3a6">创面图 · 心电 · DR</span></div>
+          <span class="arw">›</span>
+          <div class="pbox" style="color:#2f5fbf;background:#eef3ff;border-color:#cfddf6">融合研判</div>
+          <span class="arw">›</span>
+          <div class="pbox" style="color:#a8232b;background:#fdeef0;border-color:#f3cdd2">分诊 · 后送</div>
+        </div>
+        <div class="lbl">结构化五段输出（对齐真实模型）</div>
+        <div class="seg"><span class="k">一</span><b>图像判读</b>：伤部/伤类/伤型/严重程度</div>
+        <div class="seg"><span class="k" style="background:#0e9e9e">二</span><b>阶段流程处置</b>：MARCH · START · ABCDE</div>
+        <div class="seg"><span class="k">三</span><b>伤情特异处置</b></div>
+        <div class="seg"><span class="k" style="background:#e5484d">四</span><b>分类·伤标·后送去向</b></div>
+        <div class="seg"><span class="k" style="background:#e8973a">五</span><b>安全禁忌</b>与不得遗漏事项</div>
+        <div class="lbl">分诊结论（伤标）</div>
+        <div class="tri">
+          <span class="tchip" style="background:#e5484d">红 · 紧急</span>
+          <span class="tchip" style="background:#e8973a">黄 · 优先</span>
+          <span class="tchip" style="background:#2faa5d">绿 · 常规</span>
+        </div>
+        <div class="li" style="margin-top:auto; color:#7a8aa6; font-size:10.3px">呈现：分析过程可视化 + 多场景瀑布流 + 分级救治阶梯联动</div>
+      </div>
+
+      <!-- 评测体系 -->
+      <div class="col">
+        <div class="ch"><span class="ci" style="background:linear-gradient(135deg,#7a5cff,#2f7bff)">3</span>
+          <span class="ct">评测体系 · Rubric v3</span></div>
+        <div class="three">
+          <div class="tcard"><div class="tt">独立分类</div><div class="td">500图×4任务<br>读图识别</div></div>
+          <div class="tcard"><div class="tt">场景化单轮</div><div class="td">1054 场景<br>六维度评分</div></div>
+          <div class="tcard"><div class="tt">串联</div><div class="td">100案例×5阶段<br>错误传播</div></div>
+        </div>
+        <div class="lbl">六维度评分（证据化 · 原子化 · 封顶）</div>
+        <div class="dims">
+          <span class="dim">A 影像判读</span><span class="dim">B 阶段流程</span><span class="dim">C 生命威胁</span>
+          <span class="dim">D 特异处置</span><span class="dim">E 分类后送</span><span class="dim">F 安全禁忌</span>
+        </div>
+        <div class="lbl">单轮区分度（rubric v3，满分100）</div>
+        <div class="bar"><span class="bn">训练目标 GT</span><div class="bt"><div class="bf" style="width:90%;background:#0e9e9e">90</div></div></div>
+        <div class="bar"><span class="bn">gpt-5.5</span><div class="bt"><div class="bf" style="width:63%;background:#2f7bff">63</div></div></div>
+        <div class="bar"><span class="bn">gemini-3.1</span><div class="bt"><div class="bf" style="width:50%;background:#7a5cff">50</div></div></div>
+        <div class="bar"><span class="bn">qwen3.5-122b</span><div class="bt"><div class="bf" style="width:49%;background:#8894b0">49</div></div></div>
+        <div class="li" style="margin-top:auto; color:#7a8aa6; font-size:10.3px">串联通关率：gpt-5.5 <b style="color:#2f7bff">50%</b> ≫ gemini / qwen <b>0%</b>；伤型/伤势为共性短板</div>
+      </div>
+    </div>
+
+    <!-- footer loop -->
+    <div class="ft">
+      <div class="loop">
+        <span class="lp o">真实战伤 GT 数据</span><span class="lparw">›</span>
+        <span class="lp b">模型训练（SFT）</span><span class="lparw">›</span>
+        <span class="lp g">多模态处置演示</span><span class="lparw">›</span>
+        <span class="lp" style="color:#c9a0ff">Rubric v3 评测</span><span class="lparw">›</span>
+        <span class="lp">数据/能力迭代</span>
+        <div class="kpis">
+          <div class="kpi"><div class="kv">5</div><div class="kn">救治阶段</div></div>
+          <div class="kpi"><div class="kv">6</div><div class="kn">评测维度</div></div>
+          <div class="kpi"><div class="kv">3</div><div class="kn">评测层次</div></div>
+        </div>
+      </div>
+      <div class="foot-note">系统输出由 AI 生成，仅供辅助参考，不替代专业医护判断。</div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Logs
+*.log
+runtime_logs/
+.deploy_report.txt
+
+# Databases (contain large Base64 images)
+*.db
+*.db.bak*
+
+# Node.js
+node_modules/
+apps/dialogue/frontend/node_modules/
+apps/*/frontend/node_modules/
+apps/*/frontend/dist/
+
+# Training / experiment data (if present)
+grpo_train/
+general_training_data/
+prompt_adjust/
+tmp_hulumed_images/
+*.json.bak
+
+# Large binary files
+*.whl
+*.zip
+
+# Benchmark/training analysis data
+benchmark_results/
+training_data_analysis/
+
+# Large JSON results
+comparison_final.json
+comparison_results.json
+medbench_*.json
+
+# Backup files
+*.bak
+*.bak_*
+
+# OS
+.DS_Store
+
+# 3D volume runtime uploads
+volume3d_store/
+apps/dialogue/backend/volume3d_store/
+
+# Exported images / large test data
+exported_images/
+demo_test_cases.jsonl
