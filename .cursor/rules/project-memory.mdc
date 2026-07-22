@@ -1,5 +1,5 @@
 ---
-description: 项目记忆系统 — 自动读取和维护项目进度、变更日志与实验记录
+description: 项目记忆系统 — 自动读取和维护 dialogue 进度、变更日志与实验记录
 globs:
 alwaysApply: true
 ---
@@ -10,15 +10,17 @@ alwaysApply: true
 
 处理实质性任务（代码修改、实验、调试等）前，先阅读以下三个文件获取上下文：
 
-1. **`docs/todo.md`** — 必读，全文阅读，了解当前进度与优先级
-2. **`docs/changelog.md`** — 只读前 200 行，了解近期 2-3 条变更
-3. **`docs/实验记录.md`** — 只读前 200 行，了解近期实验与结论；需要更多历史时再往后读
+1. **`apps/dialogue/docs/todo.md`** — 必读，全文阅读，了解当前进度与优先级
+2. **`apps/dialogue/docs/changelog.md`** — 只读前 200 行，了解近期 2-3 条变更
+3. **`apps/dialogue/docs/实验记录.md`** — 只读前 200 行，了解近期实验与结论；需要更多历史时再往后读
+
+仓级 SOP / API / 模型切换见根目录 `docs/`（`部署SOP.md`、`API对接文档.md`、`模型切换指南.md`）。
 
 阅读后简要告知用户当前项目状态（焦点、最近变更、待办），然后再开始工作。
 
 ## 修改了代码
 
-每次完成代码修改后，更新 `docs/changelog.md`，在文件顶部（使用说明之后）插入新条目：
+每次完成代码修改后，更新 `apps/dialogue/docs/changelog.md`，在文件顶部（使用说明之后）插入新条目：
 
 ```
 ## YYYY-MM-DD 简要标题
@@ -36,7 +38,7 @@ alwaysApply: true
 
 ## 运行了实验
 
-每次完成实验后，更新 `docs/实验记录.md`，在文件顶部（使用说明之后）插入新条目：
+每次完成实验后，更新 `apps/dialogue/docs/实验记录.md`，在文件顶部（使用说明之后）插入新条目：
 
 ```
 ## YYYY-MM-DD 实验标题
@@ -61,7 +63,7 @@ alwaysApply: true
 
 ## 会话结束前
 
-更新 `docs/todo.md`，按以下规则：
+更新 `apps/dialogue/docs/todo.md`，按以下规则：
 
 - 更新「当前状态」区的焦点、待办列表、最后更新日期
 - 在「每日记录」区：如果已有今天的日期就追加内容，否则新建当天条目

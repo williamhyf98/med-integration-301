@@ -53,3 +53,5 @@ apps/dialogue/backend/volume3d_store/
 # Exported images / large test data
 exported_images/
 demo_test_cases.jsonl
+
+.cursor/
