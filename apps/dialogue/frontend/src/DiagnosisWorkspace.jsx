@@ -11,7 +11,7 @@ import {
 
 const API_BASE = (import.meta.env.VITE_API_BASE && String(import.meta.env.VITE_API_BASE).trim())
   ? String(import.meta.env.VITE_API_BASE).trim().replace(/\/$/, '')
-  : '/api';
+  : '/api/dialogue';
 
 // 全局状态机
 const STATUS = {

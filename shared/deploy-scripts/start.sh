@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Start dialogue frontend + backend; default = remote 122B (no local GPU model load).
+# Optional: START_MED_TRAUMA=1 also starts apps/med-trauma.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -14,10 +15,20 @@ export FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 
 bash "$SCRIPT_DIR/deploy_demo.sh"
 
+if [[ "${START_MED_TRAUMA:-0}" == "1" ]]; then
+  echo ""
+  echo "START_MED_TRAUMA=1 → starting apps/med-trauma…"
+  bash "$SCRIPT_DIR/start-med-trauma.sh"
+fi
+
 echo ""
 echo "Started from: $REPO_ROOT"
 echo "  App: apps/dialogue"
 echo "  Default model: $DEMO_DEFAULT_MODEL (remote)"
-echo "  Frontend: http://127.0.0.1:${FRONTEND_PORT}"
+echo "  Frontend: http://127.0.0.1:${FRONTEND_PORT}/dialogue/"
 echo "  Backend:  http://127.0.0.1:${SERVE_PORT}/docs"
 echo "  tmux:     tmux attach -t med-display-backend"
+if [[ "${START_MED_TRAUMA:-0}" == "1" ]]; then
+  echo "  Med-trauma FE: http://127.0.0.1:5180/med-trauma/"
+  echo "  Med-trauma BE: http://127.0.0.1:8080/docs"
+fi
