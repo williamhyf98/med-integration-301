@@ -906,3 +906,71 @@ textarea::placeholder{color:var(--t47,#9fb0c9);opacity:1;font-size:12.5px;line-h
 @media (prefers-reduced-motion:reduce){
   .wt-lightbox{animation:none}
 }
+
+/* 侧栏分区 / 工作入口 / 主题切换 — 与 dialogue theme.css 对齐 */
+.dlg-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--t04);
+  margin: 0;
+}
+
+.dlg-nav-btn {
+  margin: 0 16px 10px;
+  width: calc(100% - 32px);
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--t08);
+  background: var(--surface-action);
+  color: var(--t21);
+  text-align: left;
+  padding-left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 500;
+  flex-shrink: 0;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.dlg-nav-btn:hover {
+  background: var(--fx-hover-soft) !important;
+  border-color: var(--fx-hover-border) !important;
+  color: var(--fx-hover-ink) !important;
+}
+
+.dlg-nav-btn--primary {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand-soft) 80%, var(--t-card)), var(--t11));
+  border-color: var(--brand-line);
+  color: var(--brand-ink);
+}
+
+.dlg-theme-row {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+
+.dlg-theme-btn {
+  flex: 1;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--t08);
+  background: var(--t11);
+  color: var(--t22);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.dlg-theme-btn--active {
+  background: linear-gradient(135deg, var(--accent-teal), var(--accent));
+  border-color: transparent;
+  color: var(--on-accent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent-teal) 35%, transparent);
+}

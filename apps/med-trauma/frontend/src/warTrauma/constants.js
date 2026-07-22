@@ -296,13 +296,13 @@ const VIEW_NAV = [
 ];
 
 /** 系统品牌名（侧栏） */
-const SYSTEM_NAME = '九格战创伤救治助手';
-const SYSTEM_TAGLINE = '多模态战创伤智能辅助救治';
+const SYSTEM_NAME = '九格创伤救治助手';
+const SYSTEM_TAGLINE = '多模态创伤智能辅助救治';
 
 /** 顶栏标题随当前视图切换 */
 const PAGE_VIEW_META = {
   briefing_demo: {
-    title: '战创伤救治研判',
+    title: '创伤救治研判',
     subtitle: '案例选择 · 分级场景切换 · 多模态分析 · 历史处置记录',
   },
 };

@@ -2,13 +2,8 @@ import React, {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
 } from 'react';
 import ReactMarkdown from 'react-markdown';
-import {
-  BrandLogoButton,
-  LOGO_FRAME_SHADOW,
-  LOGO_FRAME_SHADOW_SM,
-  LOGO_VARIANTS,
-  THEME_TO_LOGO,
-} from './components/BrandLogo';
+import BrandWordmark from './components/BrandWordmark';
+import SidebarMark from './components/SidebarMark';
 import GalleryImageSlot from './components/GalleryImageSlot';
 import { ZoomableImage } from './components/ImageLightbox';
 import CompareReportView from './components/CompareReportView';
@@ -27,7 +22,6 @@ import {
   CARE_ECHELONS,
   MODALITIES,
   MODAL_COLOR,
-  PAGE_VIEW_META,
   SCENES,
   SCENE_ICONS,
   SCENE_STAGE_HINTS,
@@ -100,6 +94,23 @@ function renderFlowScope(echelon) {
   return <div style={S.flowScope}>{echelon.scope}</div>;
 }
 
+/** 与 dialogue 侧栏 CompassOutlined 同形，避免引入 @ant-design/icons */
+function CompassIcon({ color = 'currentColor', size = 14 }) {
+  return (
+    <svg
+      viewBox="64 64 896 896"
+      width={size}
+      height={size}
+      fill={color}
+      aria-hidden
+      focusable="false"
+      style={{ flexShrink: 0 }}
+    >
+      <path d="M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64zm0 820c-205.4 0-372-166.6-372-372s166.6-372 372-372 372 166.6 372 372-166.6 372-372 372zm198.4-588.1a32 32 0 00-24.5.5L414.9 415 296.4 686c-3.6 8.2-3.6 17.5 0 25.7 3.4 7.8 9.7 13.9 17.7 17 3.8 1.5 7.7 2.2 11.7 2.2 4.4 0 8.7-.9 12.8-2.7l271-118.6 118.5-271a32.06 32.06 0 00-17.7-42.7zM576.8 534.4l26.2 26.2-42.4 42.4-26.2-26.2L380 644.4 447.5 490 422 464.4l42.4-42.4 25.5 25.5L644.4 380l-67.6 154.4zM464.4 422L422 464.4l25.5 25.6 86.9 86.8 26.2 26.2 42.4-42.4-26.2-26.2-86.8-86.9z" />
+    </svg>
+  );
+}
+
 export default function WarTraumaDemo({ onExit }) {
   const [scene, setScene] = useState('point_of_injury');
   const [mockMode, setMockMode] = useState(false);
@@ -133,7 +144,6 @@ export default function WarTraumaDemo({ onExit }) {
     mobile: typeof window !== 'undefined' && window.innerWidth < 920,
   });
   const [sceneUseSelectRail, setSceneUseSelectRail] = useState(false);
-  const [logoPick, setLogoPick] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     if (typeof window === 'undefined') return true;
     return window.innerWidth >= 1240;
@@ -149,7 +159,7 @@ export default function WarTraumaDemo({ onExit }) {
   const [theme, setTheme] = useThemePreference();
   const viewport = useViewport();
   const morph = useMorphTransition();
-  const [viewMode, selectView] = useViewRoute();
+  const [viewMode] = useViewRoute();
   const isBriefingDemo = isBriefingDemoView(viewMode);
   const isBriefingShell = isBriefingDemo;
   const isCaseDemoHistoryView = viewMode === CASE_DEMO_HISTORY_VIEW;
@@ -522,19 +532,6 @@ export default function WarTraumaDemo({ onExit }) {
     ...(isBriefingShell && evalBundle?.id === demoCaseId ? evalBriefingOpts(evalBundle) : {}),
   }), [mockMode, demoCaseId, historyScenes, isBriefingShell, evalBundle]);
 
-  const logoVariant = (logoPick?.theme === theme ? logoPick.variant : null)
-    ?? THEME_TO_LOGO[theme]
-    ?? 'clinical';
-  const cycleLogoVariant = useCallback(() => {
-    setLogoPick((prev) => {
-      const current = (prev?.theme === theme ? prev.variant : null)
-        ?? THEME_TO_LOGO[theme]
-        ?? 'clinical';
-      const i = LOGO_VARIANTS.indexOf(current);
-      return { theme, variant: LOGO_VARIANTS[(i + 1) % LOGO_VARIANTS.length] };
-    });
-  }, [theme]);
-
   useEffect(() => {
     if (mockMode) return undefined;
     const controller = new AbortController();
@@ -560,7 +557,6 @@ export default function WarTraumaDemo({ onExit }) {
     return () => controller.abort();
   }, [mockMode, showToast]);
 
-  const pageMeta = PAGE_VIEW_META[viewMode] || PAGE_VIEW_META.briefing_demo;
   const [isBriefingExiting, setIsBriefingExiting] = useState(false);
   const [isBriefingEntering, setIsBriefingEntering] = useState(false);
   const briefingTransitionTimerRef = useRef(null);
@@ -1646,22 +1642,12 @@ export default function WarTraumaDemo({ onExit }) {
     <div style={{ ...S.inputLanding, ...(splitView ? S.inputLandingCompact : {}) }}>
       {!splitView && (
         <div className={morph.isMorphing ? 'wt-landing-hero--out' : undefined} style={S.inputHero}>
-          <div style={S.inputHeroIcon}>
-            <BrandLogoButton
-              size={50}
-              variant={logoVariant}
-              onCycle={cycleLogoVariant}
-              frameStyle={{
-                ...S.logoFrameBtn,
-                boxShadow: LOGO_FRAME_SHADOW[logoVariant],
-              }}
-            />
-          </div>
+          <BrandWordmark theme={theme} style={S.inputHeroLogo} />
           <h2 style={S.inputHeroTitle}>
-            您好，我是<span style={S.inputHeroAccent}>九格战创伤辅助救治助手</span>
+            您好，我是<span style={S.inputHeroAccent}>{SYSTEM_NAME}</span>
           </h2>
           <p style={S.inputHeroSub}>
-            可读取伤情表现与多元模态影像，按《战伤救治规则》四级救治分级，为您生成分诊研判、立即处置与后送建议。
+            可读取伤情表现与多元模态影像，为您生成分诊研判、立即处置与后送建议。
           </p>
         </div>
       )}
@@ -1963,15 +1949,7 @@ export default function WarTraumaDemo({ onExit }) {
             {sidebarOpen ? (
               <div style={S.sidebarBrand}>
                 <div style={S.sidebarLogo}>
-                  <BrandLogoButton
-                    size={34}
-                    variant={logoVariant}
-                    onCycle={cycleLogoVariant}
-                    frameStyle={{
-                      ...S.logoFrameBtnSm,
-                      boxShadow: LOGO_FRAME_SHADOW_SM[logoVariant],
-                    }}
-                  />
+                  <SidebarMark />
                 </div>
                 <div style={S.sidebarBrandText}>
                   <div style={S.sidebarBrandTitle}>{SYSTEM_NAME}</div>
@@ -1980,15 +1958,7 @@ export default function WarTraumaDemo({ onExit }) {
               </div>
             ) : (
               <div style={S.sidebarLogo}>
-                <BrandLogoButton
-                  size={32}
-                  variant={logoVariant}
-                  onCycle={cycleLogoVariant}
-                  frameStyle={{
-                    ...S.logoFrameBtnSm,
-                    boxShadow: LOGO_FRAME_SHADOW_SM[logoVariant],
-                  }}
-                />
+                <SidebarMark />
               </div>
             )}
             <button
@@ -2003,49 +1973,71 @@ export default function WarTraumaDemo({ onExit }) {
             </button>
           </div>
 
-          {sidebarOpen && <div style={S.sidebarSectionLabel}>工作视图</div>}
-          <nav style={S.sidebarNav}>
-            {VIEW_NAV.map((item) => {
-              const active = viewMode === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`wt-hit wt-hit--nav${active ? ' wt-hit--active' : ''}`}
-                  title={item.label}
-                  style={{
-                    ...S.sidebarItem,
-                    ...(active ? S.sidebarItemActive : {}),
-                    ...(!sidebarOpen ? S.sidebarItemCollapsed : {}),
-                  }}
-                  onClick={() => selectView(item.id)}
-                >
-                  <span style={{ ...S.sidebarIcon, ...(active ? S.sidebarIconActive : {}) }}>{item.icon}</span>
-                  {sidebarOpen && (
-                    <span style={S.sidebarItemText}>
-                      <span style={S.sidebarItemLabel}>{item.label}</span>
-                      <span style={S.sidebarItemHint}>{item.hint}</span>
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+          <div
+            role="status"
+            aria-live="polite"
+            title={finishedAt ? `${statusText} · ${finishedAt.toLocaleString('zh-CN')}` : statusText}
+            style={{
+              ...S.statusRail,
+              ...(!sidebarOpen ? S.statusRailCollapsed : {}),
+            }}
+          >
+            <span
+              className={phase === 'analyzing' || phase === 'assessing' ? 'wt-pulse' : undefined}
+              style={{
+                ...S.statusDot,
+                background: statusColor,
+                color: statusColor,
+              }}
+            />
+            {sidebarOpen && <span style={S.statusRailLabel}>{statusText}</span>}
+          </div>
+
+          {sidebarOpen && (
+            <div style={{ padding: '8px 16px 6px' }} className="dlg-section-label">工作入口</div>
+          )}
+          <button
+            type="button"
+            className="dlg-nav-btn dlg-nav-btn--primary wt-hit wt-hit--nav"
+            title="打开多模态医学对话助手（/dialogue/）"
+            style={{
+              ...S.workEntryBtn,
+              ...(!sidebarOpen ? S.workEntryBtnCollapsed : {}),
+            }}
+            onClick={() => { if (typeof onExit === 'function') onExit(); }}
+          >
+            <CompassIcon color="var(--accent)" />
+            {sidebarOpen && <span style={{ fontWeight: 500 }}>多模态医学对话助手</span>}
+          </button>
+          <button
+            type="button"
+            className="dlg-nav-btn wt-hit wt-hit--nav"
+            title="多源输出辅助诊疗助手（跳转地址待定）"
+            style={{
+              ...S.workEntryBtn,
+              ...(!sidebarOpen ? S.workEntryBtnCollapsed : {}),
+            }}
+            onClick={() => {}}
+          >
+            <CompassIcon color="var(--accent-teal)" />
+            {sidebarOpen && <span style={{ fontWeight: 500 }}>多源输出辅助诊疗助手</span>}
+          </button>
+
+          <div style={{ flex: 1, minHeight: 0 }} />
 
           <div style={S.sidebarFooter}>
-            {sidebarOpen && <div style={S.sidebarSectionLabel}>界面风格</div>}
-            <div style={{ ...S.sidebarThemeRow, ...(!sidebarOpen ? S.sidebarThemeRowCollapsed : {}) }}>
+            {sidebarOpen && <div className="dlg-section-label">界面风格</div>}
+            <div
+              className="dlg-theme-row"
+              style={!sidebarOpen ? { flexDirection: 'column', alignItems: 'stretch' } : undefined}
+            >
               {THEME_OPTIONS.map((t) => (
                 <button
                   key={t.id}
                   type="button"
-                  className={`wt-hit wt-hit--nav${theme === t.id ? ' wt-hit--active' : ''}`}
+                  className={`dlg-theme-btn wt-hit wt-hit--nav${theme === t.id ? ' dlg-theme-btn--active wt-hit--active' : ''}`}
                   title={t.label}
-                  style={{
-                    ...S.sidebarThemeBtn,
-                    ...(theme === t.id ? S.sidebarThemeBtnActive : {}),
-                    ...(!sidebarOpen ? S.sidebarThemeBtnCollapsed : {}),
-                  }}
+                  style={!sidebarOpen ? { flex: 'none', padding: '8px 6px' } : undefined}
                   onClick={() => setTheme(t.id)}
                 >
                   {sidebarOpen ? t.label : t.short}
@@ -2056,34 +2048,17 @@ export default function WarTraumaDemo({ onExit }) {
         </aside>
 
         <div style={S.mainColumn}>
-      {/* 顶部标题栏 */}
-      <div style={S.header}>
-        <div style={S.headerLeft}>
-          {isMobile && (
-            <button
-              type="button"
-              className="wt-hit wt-hit--icon"
-              style={S.menuBtn}
-              aria-label="打开菜单"
-              onClick={() => setSidebarOpen(true)}
-            >
-              ☰
-            </button>
-          )}
-          <div>
-            <div style={S.title}>{pageMeta.title}</div>
-            <div style={S.subtitle}>{pageMeta.subtitle}</div>
-          </div>
-        </div>
-        <div style={S.headerRight}>
-          <span style={{ ...S.statusDot, background: statusColor }} />
-          <span style={{ color: statusColor, fontWeight: 600 }}>{statusText}</span>
-          {finishedAt && <span style={S.timeText}>分析时间：{finishedAt.toLocaleString('zh-CN')}</span>}
-          {onExit && (
-            <button type="button" className="wt-hit wt-hit--ghost" style={S.exitBtn} onClick={onExit}>返回助手</button>
-          )}
-        </div>
-      </div>
+      {isMobile && (
+        <button
+          type="button"
+          className="wt-hit wt-hit--icon"
+          style={{ ...S.menuBtn, ...S.menuBtnFloat }}
+          aria-label="打开菜单"
+          onClick={() => setSidebarOpen(true)}
+        >
+          ☰
+        </button>
+      )}
 
       <div
         style={{
