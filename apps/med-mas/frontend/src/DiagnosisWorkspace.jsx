@@ -14,28 +14,28 @@ const API_BASE = (import.meta.env.VITE_API_BASE && String(import.meta.env.VITE_A
   ? String(import.meta.env.VITE_API_BASE).trim().replace(/\/$/, '')
   : '/api';
 
-// 全局状态机
+// 全局状态机（颜色走主题语义 token，暗色下可读）
 const STATUS = {
-  EMPTY: { id: 'EMPTY', label: '待选择病例', color: '#8c8c8c', bg: '#f5f5f5' },
-  INPUT_READY: { id: 'INPUT_READY', label: '资料就绪', color: '#1677ff', bg: '#e6f0ff' },
-  PARSING: { id: 'PARSING', label: '资料解析中', color: '#fa8c16', bg: '#fff3e6' },
-  SUMMARY_READY: { id: 'SUMMARY_READY', label: '分源摘要完成', color: '#13a8a8', bg: '#e6fffb' },
-  GENERATING: { id: 'GENERATING', label: '方案生成中', color: '#722ed1', bg: '#f4ecff' },
-  DONE: { id: 'DONE', label: '已完成', color: '#389e0d', bg: '#eaffe6' },
-  ERROR: { id: 'ERROR', label: '生成失败', color: '#cf1322', bg: '#fff1f0' },
+  EMPTY: { id: 'EMPTY', label: '待选择病例', color: 'var(--t01)', bg: 'var(--t11)' },
+  INPUT_READY: { id: 'INPUT_READY', label: '资料就绪', color: 'var(--brand-ink)', bg: 'var(--brand-soft)' },
+  PARSING: { id: 'PARSING', label: '资料解析中', color: 'var(--warn)', bg: 'var(--warn-soft)' },
+  SUMMARY_READY: { id: 'SUMMARY_READY', label: '分源摘要完成', color: 'var(--teal-ink)', bg: 'color-mix(in srgb, var(--accent-teal) 14%, var(--t-card))' },
+  GENERATING: { id: 'GENERATING', label: '方案生成中', color: 'var(--mas-violet)', bg: 'var(--mas-violet-soft)' },
+  DONE: { id: 'DONE', label: '已完成', color: 'var(--ok)', bg: 'var(--ok-soft)' },
+  ERROR: { id: 'ERROR', label: '生成失败', color: 'var(--danger)', bg: 'var(--danger-soft)' },
 };
 
 const SOURCE_TYPE_MAP = Object.fromEntries(SOURCE_TYPES.map((t) => [t.id, t]));
 const normType = (t) => SOURCE_TYPE_ALIAS[t] || t || 'other';
-const typeInfo = (t) => SOURCE_TYPE_MAP[normType(t)] || { label: '资料', color: '#8c8c8c', icon: '📄' };
+const typeInfo = (t) => SOURCE_TYPE_MAP[normType(t)] || { label: '资料', color: 'var(--t01)', icon: '📄' };
 const labelOf = (t) => typeInfo(t).label;
 
 const SRC_STATUS = {
-  uploaded: { label: '待解析', color: '#8c8c8c' },
-  parsing: { label: '解析中', color: '#fa8c16' },
-  parsed: { label: '已解析', color: '#389e0d' },
-  failed: { label: '解析失败', color: '#cf1322' },
-  excluded: { label: '已跳过', color: '#bbb' },
+  uploaded: { label: '待解析', color: 'var(--t01)' },
+  parsing: { label: '解析中', color: 'var(--warn)' },
+  parsed: { label: '已解析', color: 'var(--ok)' },
+  failed: { label: '解析失败', color: 'var(--danger)' },
+  excluded: { label: '已跳过', color: 'var(--t04)' },
 };
 
 let _uid = 0;
@@ -253,15 +253,31 @@ function parsePlanSections(markdown) {
 const isRiskSection = (title) => PLAN_RISK_SECTIONS.some((r) => title.includes(r));
 
 const MD_COMPONENTS = {
-  p: ({ node, ...props }) => <p style={{ margin: '4px 0', lineHeight: 1.7 }} {...props} />,
-  ul: ({ node, ...props }) => <ul style={{ margin: '4px 0', paddingLeft: '1.4em' }} {...props} />,
-  ol: ({ node, ...props }) => <ol style={{ margin: '4px 0', paddingLeft: '1.4em' }} {...props} />,
+  p: ({ node, ...props }) => <p style={{ margin: '4px 0', lineHeight: 1.7, color: 'var(--t16)' }} {...props} />,
+  ul: ({ node, ...props }) => <ul style={{ margin: '4px 0', paddingLeft: '1.4em', color: 'var(--t16)' }} {...props} />,
+  ol: ({ node, ...props }) => <ol style={{ margin: '4px 0', paddingLeft: '1.4em', color: 'var(--t16)' }} {...props} />,
   li: ({ node, ...props }) => <li style={{ margin: '2px 0', lineHeight: 1.65 }} {...props} />,
-  strong: ({ node, ...props }) => <strong style={{ fontWeight: 600, color: '#c41d7f' }} {...props} />,
-  h3: ({ node, ...props }) => <h3 style={{ margin: '8px 0 4px', fontSize: 14 }} {...props} />,
+  // 正文强调走品牌色；临床危险语义留给 risk chip / planCardRisk（--danger），暖诊下不与 brand 混淆
+  strong: ({ node, ...props }) => <strong style={{ fontWeight: 600, color: 'var(--brand-ink)' }} {...props} />,
+  em: ({ node, ...props }) => <em style={{ color: 'var(--t21)' }} {...props} />,
+  code: ({ node, ...props }) => (
+    <code style={{
+      background: 'var(--t11)', color: 'var(--t10)',
+      padding: '1px 5px', borderRadius: 4, fontSize: '0.92em',
+      border: '1px solid var(--t08)',
+    }} {...props} />
+  ),
+  blockquote: ({ node, ...props }) => (
+    <blockquote style={{
+      margin: '6px 0', padding: '6px 10px',
+      borderLeft: '3px solid var(--brand)',
+      background: 'var(--brand-soft)', color: 'var(--t21)',
+    }} {...props} />
+  ),
+  h3: ({ node, ...props }) => <h3 style={{ margin: '8px 0 4px', fontSize: 14, color: 'var(--t10)' }} {...props} />,
 };
 
-export default function DiagnosisWorkspace({ onExit, models = [], defaultModel = '' }) {
+export default function DiagnosisWorkspace({ onExit, models = [], defaultModel = '', onRailStatusChange }) {
   // ============================================================
   // 病例队列（C4-C5）—— 多病例同时装载，activeId 切换当前视图
   // ------------------------------------------------------------
@@ -365,6 +381,20 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
   const uncertainties = activeCase?.uncertainties || [];
   const perSourceNarrative = activeCase?.perSourceNarrative || {};
 
+  // 同步当前病例进度到左侧 chrome 状态条
+  useEffect(() => {
+    if (typeof onRailStatusChange !== 'function') return;
+    let phase = 'idle';
+    if (status.id === 'GENERATING') phase = 'generating';
+    else if (status.id === 'DONE') phase = 'done';
+    else if (status.id === 'ERROR') phase = 'error';
+    onRailStatusChange({
+      phase,
+      subStatus,
+      progressPct,
+    });
+  }, [onRailStatusChange, status.id, subStatus, progressPct]);
+
   // 更新指定 case（若 id 缺失则更新 activeId 那条）
   const updateCase = (id, patch) => {
     if (!id) return;
@@ -415,7 +445,7 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
   const folderInputRef = useRef(null);
   const pendingTypeRef = useRef('other');
 
-  const modelLabel = (name) => models.find((m) => m.name === name)?.display_name || name || '未选择';
+  const modelLabel = () => 'G9-V-Med';
 
   // 启动时读 healthz.rag_enabled（经 /api/med-mas 前缀；网关会 rewrite 到 /healthz）
   useEffect(() => {
@@ -1634,24 +1664,9 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
       {/* 顶部栏 */}
       <header style={S.header}>
         <div style={S.headLeft}>
-          <div style={S.logo}>⊞</div>
-          <div>
-            <div style={S.sysName}>多源输入辅助诊疗智能体系统</div>
-          </div>
+          <div style={S.sysName}>重症辅助诊疗智能体助手</div>
         </div>
         <div style={S.headRight}>
-          {/* SSE 子进度：GENERATING 时显示，DONE 时短暂保留 */}
-          {(status.id === 'GENERATING' || status.id === 'DONE') && subStatus && (
-            <div style={S.subStatus} title="当前病例工作流实时进度">
-              {status.id === 'GENERATING' && <span style={S.spinner} />}
-              <span>{subStatus}</span>
-            </div>
-          )}
-          {status.id === 'GENERATING' && (
-            <div style={S.topProgBar} title={`当前病例进度 ${Math.round(progressPct)}%`}>
-              <div style={{ ...S.topProgFill, width: `${Math.max(2, progressPct)}%` }} />
-            </div>
-          )}
           {/* 需人工复核蓝牌 */}
           {humanReviewNeeded && status.id === 'DONE' && (
             <div style={S.humanReviewBadge} title={humanReviewReason || '模型建议由主治医生复核'}>
@@ -1659,12 +1674,12 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
             </div>
           )}
           <select style={S.modelSel} value={model} onChange={(e) => setModel(e.target.value)} title="模型版本">
-            {models.length === 0 && <option value="">默认模型</option>}
-            {models.map((m) => <option key={m.name} value={m.name}>{m.display_name || m.name}</option>)}
+            {models.length === 0 && <option value="">G9-V-Med</option>}
+            {models.map((m) => <option key={m.name} value={m.name}>G9-V-Med</option>)}
           </select>
           <button style={S.btnGhost} onClick={() => setPromptModalOpen(true)} title="配置各 agent 的 prompt 模板">⚙ Prompt 设置</button>
           <button
-            style={{ ...S.btnGhost, borderColor: '#95de64', color: '#237804' }}
+            style={{ ...S.btnGhost, borderColor: 'var(--ok)', color: 'var(--ok)' }}
             onClick={exportCheckedToExcel}
             disabled={queue.filter((c) => c.checked && c.status.id === 'DONE').length === 0}
             title="导出所有勾选且已完成病例的诊疗报告为 Excel（一行一例：id + 报告全文）"
@@ -1674,7 +1689,6 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
           <button style={S.btnPrimary} disabled={status.id === 'GENERATING' || !caseData} onClick={generatePlan}>
             {status.id === 'GENERATING' ? `生成中 ${Math.round(progressPct)}%` : '生成诊疗方案'}
           </button>
-          {onExit && <button style={S.btnExit} onClick={onExit}>返回对话助手</button>}
         </div>
       </header>
 
@@ -1710,7 +1724,7 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
               </span>
               <span style={S.queueCount}>
                 {checkedCases.length > 0 && (
-                  <span style={{ marginRight: 6, color: '#1677ff' }}>已选 {checkedCases.length}</span>
+                  <span style={{ marginRight: 6, color: 'var(--brand-ink)' }}>已选 {checkedCases.length}</span>
                 )}
                 共 {queue.length} 例
               </span>
@@ -1766,7 +1780,7 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
                           width: c.parseProgress.phase === 'uploading'
                             ? `${c.parseProgress.total ? (c.parseProgress.loaded / c.parseProgress.total) * 100 : 0}%`
                             : '100%',
-                          background: c.parseProgress.phase === 'uploading' ? '#1677ff' : '#13a8a8',
+                          background: c.parseProgress.phase === 'uploading' ? 'var(--brand)' : 'var(--accent-teal)',
                         }} />
                       </div>
                     )}
@@ -1775,7 +1789,7 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
                         <div style={{
                           ...S.queueItemBarFill,
                           width: `${Math.max(1, c.progressPct || 0)}%`,
-                          background: 'linear-gradient(90deg,#722ed1,#1677ff)',
+                          background: 'var(--brand-grad)',
                         }} />
                       </div>
                     )}
@@ -1818,10 +1832,10 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
                 <div style={S.batchBarText}>
                   已完成 {batchProgress.done} / {batchProgress.total}
                   {batchProgress.failed > 0 && (
-                    <span style={{ color: '#cf1322', marginLeft: 6 }}>· 失败 {batchProgress.failed}</span>
+                    <span style={{ color: 'var(--danger)', marginLeft: 6 }}>· 失败 {batchProgress.failed}</span>
                   )}
                   {batchRunning && batchProgress.done < batchProgress.total && (
-                    <span style={{ color: '#8c8c8c', marginLeft: 6 }}>· 后端并发 · 1.5s 轮询</span>
+                    <span style={{ color: 'var(--t01)', marginLeft: 6 }}>· 后端并发 · 1.5s 轮询</span>
                   )}
                 </div>
               </div>
@@ -1881,10 +1895,10 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
               <div style={S.dragHint}>
                 💡 可把 <b>多个病例文件夹</b> 拖入本窗口任意位置。⚠️ 20+ 大数据量拖拽可能卡顿，请优先用上方"服务器路径"入口。
               </div>
-              <button style={{ ...S.serverCaseBtn, background: '#8c8c8c' }} disabled={loadingServer} onClick={() => loadServerCase()}>
+              <button style={{ ...S.serverCaseBtn, background: 'var(--t03)', color: 'var(--t-card)' }} disabled={loadingServer} onClick={() => loadServerCase()}>
                 🗂 加载 APP_DATA_ROOT 首例（调试）
               </button>
-              <button style={{ ...S.serverCaseBtn, background: '#8c8c8c' }} disabled={loadingServer} onClick={loadAllServerCases}>
+              <button style={{ ...S.serverCaseBtn, background: 'var(--t03)', color: 'var(--t-card)' }} disabled={loadingServer} onClick={loadAllServerCases}>
                 📦 加载 APP_DATA_ROOT 全部（调试）
               </button>
               <div style={S.sampleHint}>或选择内置样例（离线演示）：</div>
@@ -2005,10 +2019,10 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
             <div style={S.precheck}>
               <div style={S.precheckTitle}>生成前检查</div>
               <div style={S.precheckRow}>已纳入资料：<b>{includedSummaries.length}</b> 项</div>
-              <div style={S.precheckRow}>缺失资料类型：{missingTypes.length ? <span style={{ color: '#fa8c16' }}>{missingTypes.join('、')}</span> : <span style={{ color: '#389e0d' }}>较完整</span>}</div>
+              <div style={S.precheckRow}>缺失资料类型：{missingTypes.length ? <span style={{ color: 'var(--warn)' }}>{missingTypes.join('、')}</span> : <span style={{ color: 'var(--ok)' }}>较完整</span>}</div>
               {ragEnabled && (
                 <div style={S.precheckRow}>
-                  RAG 检索：<span style={{ color: '#722ed1' }}>已启用（MedRAS 医学指南）</span>
+                  RAG 检索：<span style={{ color: 'var(--mas-violet)' }}>已启用（MedRAS 医学指南）</span>
                 </div>
               )}
               <div style={S.precheckRow}>模型版本：<b>{modelLabel(model)}</b></div>
@@ -2034,7 +2048,7 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
               {/* 上部分：诊断（可编辑） */}
               <div style={S.rxBlock}>
                 <div style={S.rxBlockHead}>
-                  <span style={{ fontWeight: 700, color: '#c41d7f' }}>🩺 诊断</span>
+                  <span style={{ fontWeight: 700, color: 'var(--brand-ink)' }}>🩺 诊断</span>
                   <button
                     style={S.miniBtnGhost}
                     onClick={() => setDiagEditing((v) => !v)}
@@ -2073,7 +2087,7 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
               {/* 下部分：治疗方案（可编辑） */}
               <div style={S.rxBlock}>
                 <div style={S.rxBlockHead}>
-                  <span style={{ fontWeight: 700, color: '#389e0d' }}>💊 治疗方案</span>
+                  <span style={{ fontWeight: 700, color: 'var(--ok)' }}>💊 治疗方案</span>
                   <button
                     style={S.miniBtnGhost}
                     onClick={() => setTreatEditing((v) => !v)}
@@ -2188,9 +2202,9 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
 
 function confLabel(c) { return c === 'high' ? '高可信' : c === 'low' ? '需人工确认' : '中等'; }
 function confStyle(c) {
-  if (c === 'high') return { color: '#389e0d', background: '#eaffe6' };
-  if (c === 'low') return { color: '#d48806', background: '#fffbe6' };
-  return { color: '#1677ff', background: '#e6f0ff' };
+  if (c === 'high') return { color: 'var(--ok)', background: 'var(--ok-soft)' };
+  if (c === 'low') return { color: 'var(--warn)', background: 'var(--warn-soft)' };
+  return { color: 'var(--brand-ink)', background: 'var(--brand-soft)' };
 }
 
 // ---------------------------------------------------------------------------
@@ -2198,11 +2212,11 @@ function confStyle(c) {
 // ---------------------------------------------------------------------------
 
 const SEVERITY_COLOR = {
-  critical: { c: '#cf1322', bg: '#fff1f0' },
-  high:     { c: '#fa541c', bg: '#fff2e8' },
-  moderate: { c: '#fa8c16', bg: '#fff7e6' },
-  mild:     { c: '#faad14', bg: '#fffbe6' },
-  info:     { c: '#1677ff', bg: '#e6f0ff' },
+  critical: { c: 'var(--danger)', bg: 'var(--danger-soft)' },
+  high:     { c: 'var(--danger)', bg: 'var(--danger-soft)' },
+  moderate: { c: 'var(--warn)', bg: 'var(--warn-soft)' },
+  mild:     { c: 'var(--warn)', bg: 'var(--warn-soft)' },
+  info:     { c: 'var(--brand-ink)', bg: 'var(--brand-soft)' },
 };
 
 function FeaturesPanel({ features }) {
@@ -2296,7 +2310,7 @@ function ImagingPanel({ imaging, ecg }) {
       {(ecg || []).map((r, i) => (
         <div key={`ecg-${i}`} style={S.imgCard}>
           <div style={S.imgCardHead}>
-            <span style={{ ...S.imgKind, background: '#e0f2fe', color: '#0369a1' }}>📉 ECG</span>
+            <span style={{ ...S.imgKind, background: 'var(--brand-soft)', color: 'var(--brand-ink)' }}>📉 ECG</span>
             <span style={S.imgId}>{r.finding_id || r.record_id || `#${i + 1}`}</span>
             {r.retrieval_blocked && <span style={S.imgBlocked}>受限</span>}
           </div>
@@ -2423,10 +2437,10 @@ function RagEvidencePanel({ evidence }) {
 // ---------------------------------------------------------------------------
 
 const SOURCE_GROUP_META = [
-  { key: 'history',  label: '病史 / 文书', icon: '📋', color: '#722ed1' },
-  { key: 'lab',      label: '检验报告',   icon: '🧪', color: '#13a8a8' },
-  { key: 'exam',     label: '检查报告',   icon: '📊', color: '#1677ff' },
-  { key: 'imaging',  label: '医学影像',   icon: '🩻', color: '#eb2f96' },
+  { key: 'history',  label: '病史 / 文书', icon: '📋', color: 'var(--mas-violet)', bg: 'var(--mas-violet-soft)' },
+  { key: 'lab',      label: '检验报告',   icon: '🧪', color: 'var(--teal-ink)', bg: 'color-mix(in srgb, var(--accent-teal) 14%, var(--t-card))' },
+  { key: 'exam',     label: '检查报告',   icon: '📊', color: 'var(--brand-ink)', bg: 'var(--brand-soft)' },
+  { key: 'imaging',  label: '医学影像',   icon: '🩻', color: 'var(--accent)', bg: 'var(--brand-soft)' },
 ];
 
 // Specialist 抽的 feature.source（lab/imaging/vital/ecg/history）→ 4 分组 key
@@ -2466,19 +2480,19 @@ function _srcTypeToGroup(t) {
 }
 // 高低颜色：high=红，low=蓝，critical=深红
 function _abnColor(ab) {
-  if (ab === 'high') return { color: '#cf1322', bg: '#fff1f0', border: '#ffa39e' };
-  if (ab === 'critical') return { color: '#a8071a', bg: '#ffccc7', border: '#cf1322' };
-  if (ab === 'low') return { color: '#1677ff', bg: '#e6f0ff', border: '#91caff' };
-  return { color: '#fa8c16', bg: '#fff7e6', border: '#ffd591' };
+  if (ab === 'high') return { color: 'var(--danger)', bg: 'var(--danger-soft)', border: 'var(--danger)' };
+  if (ab === 'critical') return { color: 'var(--danger)', bg: 'var(--danger-soft)', border: 'var(--danger)' };
+  if (ab === 'low') return { color: 'var(--brand-ink)', bg: 'var(--brand-soft)', border: 'var(--brand-line)' };
+  return { color: 'var(--warn)', bg: 'var(--warn-soft)', border: 'var(--warn)' };
 }
 
 // ── 第②段：异常指标按严重度/方向分簇（同颜色聚拢，网格对齐）──────────
 // 渲染顺序固定：危急 → 偏高 → 偏低 → 定性异常；只渲染有成员的簇。
 const _CLUSTERS = [
-  { key: 'critical', label: '⚠ 危急',     color: '#a8071a' },
-  { key: 'high',     label: '↑ 偏高',     color: '#cf1322' },
-  { key: 'low',      label: '↓ 偏低',     color: '#1677ff' },
-  { key: 'other',    label: '● 异常所见', color: '#fa8c16' },
+  { key: 'critical', label: '⚠ 危急',     color: 'var(--danger)' },
+  { key: 'high',     label: '↑ 偏高',     color: 'var(--danger)' },
+  { key: 'low',      label: '↓ 偏低',     color: 'var(--brand-ink)' },
+  { key: 'other',    label: '● 异常所见', color: 'var(--warn)' },
 ];
 function _clusterFeatures(feats) {
   const buckets = { critical: [], high: [], low: [], other: [] };
@@ -2582,7 +2596,7 @@ function _renderLongFeatureLine(f, i) {
         {arrow && <span style={{ ...S.sumFeatArrow, color: c.color }}>{arrow}</span>}
       </div>
       {hasValue && (
-        <div style={{ ...S.sumFeatBody, color: '#374151' }}>{valueText}</div>
+        <div style={{ ...S.sumFeatBody, color: 'var(--t16)' }}>{valueText}</div>
       )}
       {f.reference_range && (
         <div style={{ ...S.sumFeatRef, color: c.color }}>
@@ -2637,8 +2651,8 @@ function SummaryPanel({ perSourceNarrative, features, sources, summaries, onOpen
       ) : (
         <div style={{
           ...S.midHint,
-          background: '#fffbe6', border: '1px dashed #ffe58f', color: '#ad6800',
-          padding: '10px 12px', borderRadius: 8, borderBottom: '1px dashed #ffe58f',
+          background: 'var(--warn-soft)', border: '1px dashed var(--warn)', color: 'var(--warn)',
+          padding: '10px 12px', borderRadius: 8,
           lineHeight: 1.7,
         }}>
           ℹ️ 已识别到 {sources?.length || 0} 份原始资料。<b>点击右上「生成诊疗方案」</b>后，
@@ -2668,12 +2682,12 @@ function SummaryPanel({ perSourceNarrative, features, sources, summaries, onOpen
                 {g.icon} {g.label}
               </span>
               {feats.length > 0 && (
-                <span style={{ ...S.countTag, background: g.color + '22', color: g.color }}>
+                <span style={{ ...S.countTag, background: g.bg, color: g.color }}>
                   {g.key === 'imaging' ? `${feats.length} 项 AI 判读` : `${feats.length} 项异常`}
                 </span>
               )}
               {feats.length === 0 && srcs.length > 0 && !hasGenerated && (
-                <span style={{ ...S.countTag, background: '#fffbe6', color: '#ad6800', border: '1px solid #ffe58f' }}>
+                <span style={{ ...S.countTag, background: 'var(--warn-soft)', color: 'var(--warn)', border: '1px solid var(--warn)' }}>
                   待生成
                 </span>
               )}
@@ -2764,9 +2778,9 @@ function SummaryPanel({ perSourceNarrative, features, sources, summaries, onOpen
 // 按 priority 升序渲染；parent_id 用缩进呈现因果层级
 // ---------------------------------------------------------------------------
 const PRI_STYLE = {
-  1: { color: '#cf1322', bg: '#fff1f0', label: '核心 P1' },
-  2: { color: '#fa541c', bg: '#fff2e8', label: 'P2' },
-  3: { color: '#fa8c16', bg: '#fff7e6', label: 'P3' },
+  1: { color: 'var(--danger)', bg: 'var(--danger-soft)', label: '核心 P1' },
+  2: { color: 'var(--warn)', bg: 'var(--warn-soft)', label: 'P2' },
+  3: { color: 'var(--warn)', bg: 'var(--warn-soft)', label: 'P3' },
 };
 const CAT_LABEL = {
   cardiovascular: '心血管', respiratory: '呼吸', digestive: '消化',
@@ -2790,7 +2804,7 @@ function DiagnosisListPanel({ diagnoses, uncertainties }) {
   }
 
   const renderOne = (d, depth = 0) => {
-    const p = PRI_STYLE[d.priority] || { color: '#8c8c8c', bg: '#fafafa', label: `P${d.priority}` };
+    const p = PRI_STYLE[d.priority] || { color: 'var(--t01)', bg: 'var(--t11)', label: `P${d.priority}` };
     const cat = CAT_LABEL[d.category] || d.category || '其他';
     const tp = d.treatment_plan || {};
     const kids = children[d.id] || [];
@@ -2814,13 +2828,13 @@ function DiagnosisListPanel({ diagnoses, uncertainties }) {
           )}
           {tp.status_eval && (
             <div style={S.diagBlock}>
-              <div style={{ ...S.diagBlockLabel, color: '#722ed1' }}>① 当前状态评估</div>
+              <div style={{ ...S.diagBlockLabel, color: 'var(--mas-violet)' }}>① 当前状态评估</div>
               <div style={S.diagBlockBody}>{tp.status_eval}</div>
             </div>
           )}
           {(tp.recommended_checks || []).length > 0 && (
             <div style={S.diagBlock}>
-              <div style={{ ...S.diagBlockLabel, color: '#1677ff' }}>② 建议补充检查</div>
+              <div style={{ ...S.diagBlockLabel, color: 'var(--brand-ink)' }}>② 建议补充检查</div>
               <ul style={S.diagUl}>
                 {tp.recommended_checks.map((x, i) => <li key={i}>{x}</li>)}
               </ul>
@@ -2828,7 +2842,7 @@ function DiagnosisListPanel({ diagnoses, uncertainties }) {
           )}
           {(tp.complication_risks || []).length > 0 && (
             <div style={S.diagBlock}>
-              <div style={{ ...S.diagBlockLabel, color: '#fa541c' }}>③ 需警惕的并发症</div>
+              <div style={{ ...S.diagBlockLabel, color: 'var(--danger)' }}>③ 需警惕的并发症</div>
               <div style={S.diagBlockBody}>
                 {tp.complication_risks.map((x, i) => (
                   <span key={i} style={S.diagRiskChip}>⚠ {x}</span>
@@ -2838,7 +2852,7 @@ function DiagnosisListPanel({ diagnoses, uncertainties }) {
           )}
           {(tp.treatment || []).length > 0 && (
             <div style={S.diagBlock}>
-              <div style={{ ...S.diagBlockLabel, color: '#389e0d' }}>④ 初步治疗建议</div>
+              <div style={{ ...S.diagBlockLabel, color: 'var(--ok)' }}>④ 初步治疗建议</div>
               <ul style={S.diagUl}>
                 {tp.treatment.map((x, i) => <li key={i}>{x}</li>)}
               </ul>
@@ -2899,7 +2913,7 @@ function CritiquePanel({ feedback, warnings, scribeIter, critiqueIter, fallback,
                 <div style={S.critCardHead}>
                   <span>第 {fb.iteration ?? i + 1} 轮</span>
                   <span style={{ ...S.sevChip, color: sev.c, background: sev.bg }}>{fb.severity || '-'}</span>
-                  <span style={{ ...S.critPass, color: fb.passed ? '#389e0d' : '#cf1322' }}>
+                  <span style={{ ...S.critPass, color: fb.passed ? 'var(--ok)' : 'var(--danger)' }}>
                     {fb.passed ? '✓ 通过' : '✗ 未通过'}
                   </span>
                   {fb.reroute_to && <span style={S.critReroute}>回改 → {fb.reroute_to}</span>}
@@ -2966,8 +2980,8 @@ function ParseProgressPanel({ progress }) {
           ...S.parseBarFill,
           width: `${pct}%`,
           background: uploading
-            ? 'linear-gradient(90deg,#1677ff,#69c0ff)'
-            : 'linear-gradient(90deg,#13a8a8,#87e8de)',
+            ? 'var(--brand-grad)'
+            : 'var(--teal-grad)',
           transition: 'width 0.2s ease',
         }} />
       </div>
@@ -3044,132 +3058,131 @@ function ReportEditModal({ caseTitle, caseId, initialMd, onClose, onSave }) {
 }
 
 const S = {
-  shell: { position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: '#eef1f5', fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', color: '#1f2937' },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px', background: '#fff', borderBottom: '1px solid #e3e8ef', flexShrink: 0 },
+  // Phase 1：结构色接入 wt-root tokens（实心卡片，非玻璃）；壳透明以露出 App 同款背景
+  shell: { flex: 1, minWidth: 0, minHeight: 0, height: '100%', display: 'flex', flexDirection: 'column', background: 'transparent', fontFamily: "'PingFang SC','Microsoft YaHei','Inter',system-ui,sans-serif", color: 'var(--t07)', overflow: 'hidden' },
+  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px', background: 'var(--t-card)', borderBottom: '1px solid var(--t08)', flexShrink: 0, boxShadow: 'var(--shadow)' },
   headLeft: { display: 'flex', alignItems: 'center', gap: 12 },
-  logo: { width: 34, height: 34, borderRadius: 9, background: 'linear-gradient(135deg,#1677ff,#13a8a8)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, fontWeight: 700 },
-  sysName: { fontSize: 16, fontWeight: 700 },
-  caseName: { fontSize: 12, color: '#8c8c8c', marginTop: 1 },
+  sysName: { fontSize: 16, fontWeight: 700, color: 'var(--t10)' },
   headRight: { display: 'flex', alignItems: 'center', gap: 10 },
   statusBadge: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, padding: '5px 10px', borderRadius: 20 },
   statusDot: { width: 7, height: 7, borderRadius: '50%' },
-  subStatus: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#6b7280', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  topProgBar: { width: 120, height: 5, background: '#e6f0ff', borderRadius: 3, overflow: 'hidden' },
-  topProgFill: { height: '100%', background: 'linear-gradient(90deg,#722ed1,#1677ff)', borderRadius: 3, transition: 'width 0.3s ease' },
-  toast: { position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: 'rgba(31,41,55,0.92)', color: '#fff', padding: '10px 18px', borderRadius: 8, fontSize: 13, zIndex: 10000, boxShadow: '0 8px 24px rgba(0,0,0,0.25)' },
+  subStatus: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--t03)', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  topProgBar: { width: 120, height: 5, background: 'var(--brand-soft)', borderRadius: 3, overflow: 'hidden' },
+  topProgFill: { height: '100%', background: 'var(--brand-grad)', borderRadius: 3, transition: 'width 0.3s ease' },
+  toast: { position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: 'color-mix(in srgb, var(--t10) 92%, transparent)', color: 'var(--on-accent)', padding: '10px 18px', borderRadius: 8, fontSize: 13, zIndex: 10000, boxShadow: 'var(--shadow)' },
 
-  spinner: { width: 10, height: 10, borderRadius: '50%', border: '2px solid #e0e7ff', borderTopColor: '#722ed1', animation: 'medmas_spin 0.8s linear infinite', display: 'inline-block' },
-  humanReviewBadge: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600, padding: '5px 10px', borderRadius: 20, background: '#e6f0ff', color: '#1677ff', border: '1px solid #91caff', cursor: 'help' },
-  modelSel: { fontSize: 12, padding: '5px 8px', borderRadius: 7, border: '1px solid #d9d9d9', background: '#fff', maxWidth: 200 },
-  btnGhost: { fontSize: 12, padding: '6px 12px', borderRadius: 7, border: '1px solid #d9d9d9', background: '#fff', cursor: 'pointer' },
-  btnPrimary: { fontSize: 12, fontWeight: 600, padding: '6px 14px', borderRadius: 7, border: 'none', background: '#1677ff', color: '#fff', cursor: 'pointer' },
-  btnExit: { fontSize: 12, padding: '6px 12px', borderRadius: 7, border: '1px solid #ffccc7', background: '#fff1f0', color: '#cf1322', cursor: 'pointer' },
-  errorBar: { padding: '8px 18px', background: '#fff7e6', borderBottom: '1px solid #ffe7ba', color: '#ad6800', fontSize: 12.5, flexShrink: 0 },
-  body: { flex: 1, display: 'flex', gap: 12, padding: 12, overflow: 'hidden' },
-  colLeft: { width: 220, flexShrink: 0, background: '#fff', borderRadius: 12, border: '1px solid #e3e8ef', padding: 10, overflowY: 'auto' },
-  colMid: { flex: 1, minWidth: 0, background: '#fff', borderRadius: 12, border: '1px solid #e3e8ef', padding: 14, overflowY: 'auto' },
-  colRight: { width: 460, flexShrink: 0, background: '#fff', borderRadius: 12, border: '1px solid #e3e8ef', padding: 14, overflowY: 'auto' },
-  colTitle: { fontSize: 13, fontWeight: 700, color: '#374151', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 },
-  countTag: { fontSize: 11, fontWeight: 600, color: '#13a8a8', background: '#e6fffb', padding: '1px 8px', borderRadius: 10 },
+  spinner: { width: 10, height: 10, borderRadius: '50%', border: '2px solid var(--brand-soft)', borderTopColor: 'var(--brand)', animation: 'medmas_spin 0.8s linear infinite', display: 'inline-block' },
+  humanReviewBadge: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600, padding: '5px 10px', borderRadius: 20, background: 'var(--brand-soft)', color: 'var(--brand-ink)', border: '1px solid var(--brand-line)', cursor: 'help' },
+  modelSel: { fontSize: 12, padding: '5px 8px', borderRadius: 7, border: '1px solid var(--t08)', background: 'var(--t-card)', color: 'var(--t07)', maxWidth: 200 },
+  btnGhost: { fontSize: 12, padding: '6px 12px', borderRadius: 7, border: '1px solid var(--t08)', background: 'var(--t-card)', color: 'var(--t21)', cursor: 'pointer' },
+  btnPrimary: { fontSize: 12, fontWeight: 600, padding: '6px 14px', borderRadius: 7, border: 'none', background: 'var(--brand)', color: 'var(--on-accent)', cursor: 'pointer' },
+  btnExit: { fontSize: 12, padding: '6px 12px', borderRadius: 7, border: '1px solid var(--danger)', background: 'var(--danger-soft)', color: 'var(--danger)', cursor: 'pointer' },
+  errorBar: { padding: '8px 18px', background: 'var(--warn-soft)', borderBottom: '1px solid var(--warn)', color: 'var(--warn)', fontSize: 12.5, flexShrink: 0 },
+  body: { flex: 1, display: 'flex', gap: 12, padding: 12, overflow: 'hidden', background: 'transparent' },
+  colLeft: { width: 220, flexShrink: 0, background: 'var(--t-card)', borderRadius: 12, border: '1px solid var(--t08)', padding: 10, overflowY: 'auto', boxShadow: 'var(--shadow)' },
+  colMid: { flex: 1, minWidth: 0, background: 'var(--t-card)', borderRadius: 12, border: '1px solid var(--t08)', padding: 14, overflowY: 'auto', boxShadow: 'var(--shadow)' },
+  colRight: { width: 460, flexShrink: 0, background: 'var(--t-card)', borderRadius: 12, border: '1px solid var(--t08)', padding: 14, overflowY: 'auto', boxShadow: 'var(--shadow)' },
+  colTitle: { fontSize: 13, fontWeight: 700, color: 'var(--t16)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 },
+  countTag: { fontSize: 11, fontWeight: 600, color: 'var(--teal-ink)', background: 'color-mix(in srgb, var(--accent-teal) 12%, var(--t-card))', padding: '1px 8px', borderRadius: 10 },
 
   sampleBox: { display: 'flex', flexDirection: 'column', gap: 10 },
-  serverCaseBtn: { fontSize: 12.5, fontWeight: 600, padding: '10px', borderRadius: 8, border: 'none', background: 'linear-gradient(135deg,#1677ff,#13a8a8)', color: '#fff', cursor: 'pointer' },
-  folderBtn: { fontSize: 12.5, fontWeight: 600, padding: '9px', borderRadius: 8, border: '1px solid #91caff', background: '#e6f0ff', color: '#1677ff', cursor: 'pointer' },
+  serverCaseBtn: { fontSize: 12.5, fontWeight: 600, padding: '10px', borderRadius: 8, border: 'none', background: 'var(--brand-grad)', color: 'var(--on-accent)', cursor: 'pointer' },
+  folderBtn: { fontSize: 12.5, fontWeight: 600, padding: '9px', borderRadius: 8, border: '1px solid var(--brand-line)', background: 'var(--brand-soft)', color: 'var(--brand-ink)', cursor: 'pointer' },
 
   /* 服务器路径主入口 */
-  pathBox: { border: '2px solid #91caff', background: 'linear-gradient(180deg,#f0f7ff,#ffffff)', borderRadius: 10, padding: '10px 12px', marginBottom: 12 },
-  pathLabel: { fontSize: 12, fontWeight: 700, color: '#1677ff', marginBottom: 4 },
-  pathInput: { width: '100%', boxSizing: 'border-box', fontSize: 12, padding: '6px 8px', borderRadius: 6, border: '1px solid #d9d9d9', fontFamily: 'ui-monospace,monospace', marginBottom: 6 },
-  pathHint: { fontSize: 11, color: '#6b7280', lineHeight: 1.6, marginTop: 6 },
-  pathErr: { fontSize: 11.5, color: '#cf1322', background: '#fff1f0', border: '1px solid #ffa39e', padding: '4px 8px', borderRadius: 6, marginTop: 6 },
-  moreEntry: { marginBottom: 12, borderTop: '1px dashed #e5e7eb', paddingTop: 8 },
-  moreSummary: { fontSize: 12, color: '#8c8c8c', cursor: 'pointer', marginBottom: 8, userSelect: 'none' },
+  pathBox: { border: '2px solid var(--brand-line)', background: 'var(--t-card)', borderRadius: 10, padding: '10px 12px', marginBottom: 12 },
+  pathLabel: { fontSize: 12, fontWeight: 700, color: 'var(--brand-ink)', marginBottom: 4 },
+  pathInput: { width: '100%', boxSizing: 'border-box', fontSize: 12, padding: '6px 8px', borderRadius: 6, border: '1px solid var(--t08)', background: 'var(--t11)', color: 'var(--t07)', fontFamily: 'ui-monospace,monospace', marginBottom: 6 },
+  pathHint: { fontSize: 11, color: 'var(--t03)', lineHeight: 1.6, marginTop: 6 },
+  pathErr: { fontSize: 11.5, color: 'var(--danger)', background: 'var(--danger-soft)', border: '1px solid var(--danger)', padding: '4px 8px', borderRadius: 6, marginTop: 6 },
+  moreEntry: { marginBottom: 12, borderTop: '1px dashed var(--t08)', paddingTop: 8 },
+  moreSummary: { fontSize: 12, color: 'var(--t01)', cursor: 'pointer', marginBottom: 8, userSelect: 'none' },
 
   /* 拖拽多文件夹 */
-  dragHint: { fontSize: 11.5, color: '#722ed1', background: '#f4ecff', border: '1px dashed #b37feb', borderRadius: 8, padding: '8px 10px', lineHeight: 1.6 },
-  dropOverlay: { position: 'fixed', inset: 0, background: 'rgba(22, 119, 255, 0.10)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, pointerEvents: 'none' },
+  dragHint: { fontSize: 11.5, color: 'var(--mas-violet)', background: 'var(--mas-violet-soft)', border: '1px dashed var(--mas-violet)', borderRadius: 8, padding: '8px 10px', lineHeight: 1.6 },
+  dropOverlay: { position: 'fixed', inset: 0, background: 'color-mix(in srgb, var(--brand) 10%, transparent)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, pointerEvents: 'none' },
 
   /* 报告编辑 Modal */
-  mask: { position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 24 },
-  reportModal: { width: 'min(1000px, 96vw)', height: 'min(720px, 92vh)', background: '#fff', borderRadius: 14, boxShadow: '0 20px 60px rgba(0,0,0,0.35)', display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 14 },
+  mask: { position: 'fixed', inset: 0, background: 'var(--dialog-overlay)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 24 },
+  reportModal: { width: 'min(1000px, 96vw)', height: 'min(720px, 92vh)', background: 'var(--t-card)', borderRadius: 14, boxShadow: 'var(--shadow)', display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 14 },
   reportHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 10 },
-  reportTitle: { fontSize: 16, fontWeight: 700, color: '#1f2937' },
-  reportSub: { fontSize: 12, color: '#6b7280', marginTop: 3 },
+  reportTitle: { fontSize: 16, fontWeight: 700, color: 'var(--t10)' },
+  reportSub: { fontSize: 12, color: 'var(--t03)', marginTop: 3 },
   reportActions: { display: 'flex', gap: 8 },
-  reportBtnGhost: { fontSize: 12.5, padding: '6px 14px', borderRadius: 7, border: '1px solid #d9d9d9', background: '#fff', cursor: 'pointer' },
-  reportBtnPrimary: { fontSize: 12.5, padding: '6px 14px', borderRadius: 7, border: 'none', background: '#1677ff', color: '#fff', cursor: 'pointer', fontWeight: 600 },
-  reportErr: { padding: '6px 10px', fontSize: 12, background: '#fff1f0', border: '1px solid #ffa39e', color: '#cf1322', borderRadius: 6, marginBottom: 6 },
-  reportTextarea: { flex: 1, minHeight: 320, width: '100%', boxSizing: 'border-box', padding: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 13, lineHeight: 1.7, border: '1px solid #d9d9d9', borderRadius: 8, resize: 'vertical', background: '#fafbfd', color: '#1f2937' },
-  reportFoot: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#8c8c8c', marginTop: 6, flexWrap: 'wrap', gap: 8 },
-  dropCard: { padding: '28px 40px', background: '#fff', border: '3px dashed #1677ff', borderRadius: 16, boxShadow: '0 20px 60px rgba(22,119,255,0.25)', textAlign: 'center' },
+  reportBtnGhost: { fontSize: 12.5, padding: '6px 14px', borderRadius: 7, border: '1px solid var(--t08)', background: 'var(--t-card)', color: 'var(--t21)', cursor: 'pointer' },
+  reportBtnPrimary: { fontSize: 12.5, padding: '6px 14px', borderRadius: 7, border: 'none', background: 'var(--brand)', color: 'var(--on-accent)', cursor: 'pointer', fontWeight: 600 },
+  reportErr: { padding: '6px 10px', fontSize: 12, background: 'var(--danger-soft)', border: '1px solid var(--danger)', color: 'var(--danger)', borderRadius: 6, marginBottom: 6 },
+  reportTextarea: { flex: 1, minHeight: 320, width: '100%', boxSizing: 'border-box', padding: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 13, lineHeight: 1.7, border: '1px solid var(--t08)', borderRadius: 8, resize: 'vertical', background: 'var(--t11)', color: 'var(--t07)' },
+  reportFoot: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--t01)', marginTop: 6, flexWrap: 'wrap', gap: 8 },
+  dropCard: { padding: '28px 40px', background: 'var(--t-card)', border: '3px dashed var(--brand)', borderRadius: 16, boxShadow: 'var(--fx-hover-glow)', textAlign: 'center' },
   dropIcon: { fontSize: 48, marginBottom: 10 },
-  dropTitle: { fontSize: 20, fontWeight: 700, color: '#1677ff', marginBottom: 8 },
-  dropHint: { fontSize: 13, color: '#4b5563', lineHeight: 1.7 },
+  dropTitle: { fontSize: 20, fontWeight: 700, color: 'var(--brand-ink)', marginBottom: 8 },
+  dropHint: { fontSize: 13, color: 'var(--t21)', lineHeight: 1.7 },
   uploadBar: { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' },
-  folderBtnSm: { flex: '1 1 auto', minWidth: 60, fontSize: 11, fontWeight: 600, padding: '6px 4px', borderRadius: 7, border: '1px solid #91caff', background: '#e6f0ff', color: '#1677ff', cursor: 'pointer' },
+  folderBtnSm: { flex: '1 1 auto', minWidth: 60, fontSize: 11, fontWeight: 600, padding: '6px 4px', borderRadius: 7, border: '1px solid var(--brand-line)', background: 'var(--brand-soft)', color: 'var(--brand-ink)', cursor: 'pointer' },
 
   /* --- 病例队列（C4-C5） --- */
-  queueBox: { marginBottom: 14, borderBottom: '1px solid #e3e8ef', paddingBottom: 12 },
+  queueBox: { marginBottom: 14, borderBottom: '1px solid var(--t08)', paddingBottom: 12 },
   queueHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  queueTitle: { fontSize: 12.5, fontWeight: 700, color: '#374151' },
-  queueCount: { fontSize: 11, fontWeight: 600, color: '#722ed1', background: '#f4ecff', padding: '1px 8px', borderRadius: 10 },
-  queueEmpty: { fontSize: 11.5, color: '#8c8c8c', padding: '6px 2px', fontStyle: 'italic' },
+  queueTitle: { fontSize: 12.5, fontWeight: 700, color: 'var(--t16)' },
+  queueCount: { fontSize: 11, fontWeight: 600, color: 'var(--mas-violet)', background: 'var(--mas-violet-soft)', padding: '1px 8px', borderRadius: 10 },
+  queueEmpty: { fontSize: 11.5, color: 'var(--t01)', padding: '6px 2px', fontStyle: 'italic' },
   queueItem: { display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderRadius: 7, cursor: 'pointer', border: '1px solid transparent', marginBottom: 4 },
-  queueItemActive: { background: '#e6f0ff', border: '1px solid #91caff' },
-  queueCheck: { flexShrink: 0, cursor: 'pointer', accentColor: '#1677ff' },
-  queueItemTitle: { fontSize: 12, fontWeight: 600, color: '#1f2937', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  queueItemActive: { background: 'var(--brand-soft)', border: '1px solid var(--brand-line)' },
+  queueCheck: { flexShrink: 0, cursor: 'pointer', accentColor: 'var(--brand)' },
+  queueItemTitle: { fontSize: 12, fontWeight: 600, color: 'var(--t07)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   queueItemMeta: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, flexWrap: 'wrap' },
   queueItemStatus: { fontSize: 10.5, fontWeight: 600, padding: '1px 6px', borderRadius: 8 },
-  queueItemHR: { fontSize: 10.5, fontWeight: 600, padding: '1px 6px', borderRadius: 8, background: '#e6f0ff', color: '#1677ff' },
-  queueItemSub: { fontSize: 10, color: '#8c8c8c', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 130 },
-  queueDel: { flexShrink: 0, background: 'none', border: 'none', color: '#bfbfbf', fontSize: 14, cursor: 'pointer', padding: '0 4px' },
+  queueItemHR: { fontSize: 10.5, fontWeight: 600, padding: '1px 6px', borderRadius: 8, background: 'var(--brand-soft)', color: 'var(--brand-ink)' },
+  queueItemSub: { fontSize: 10, color: 'var(--t01)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 130 },
+  queueDel: { flexShrink: 0, background: 'none', border: 'none', color: 'var(--t01)', fontSize: 14, cursor: 'pointer', padding: '0 4px' },
   queueActions: { display: 'flex', marginTop: 8 },
-  batchBtn: { flex: 1, fontSize: 12, fontWeight: 700, padding: '8px 10px', borderRadius: 8, border: 'none', background: 'linear-gradient(135deg,#722ed1,#1677ff)', color: '#fff' },
-  batchBarWrap: { marginTop: 8, padding: '6px 8px', background: '#f0f7ff', border: '1px solid #d0e6ff', borderRadius: 6 },
-  batchBarTrack: { height: 6, background: '#e6f0ff', borderRadius: 3, overflow: 'hidden' },
-  batchBarFill: { height: '100%', background: 'linear-gradient(90deg,#722ed1,#1677ff)', transition: 'width 0.3s ease' },
-  batchBarText: { fontSize: 11, color: '#4b5563', marginTop: 4 },
+  batchBtn: { flex: 1, fontSize: 12, fontWeight: 700, padding: '8px 10px', borderRadius: 8, border: 'none', background: 'var(--brand-grad)', color: 'var(--on-accent)' },
+  batchBarWrap: { marginTop: 8, padding: '6px 8px', background: 'var(--brand-soft)', border: '1px solid var(--brand-line)', borderRadius: 6 },
+  batchBarTrack: { height: 6, background: 'color-mix(in srgb, var(--brand-soft) 60%, var(--t-card))', borderRadius: 3, overflow: 'hidden' },
+  batchBarFill: { height: '100%', background: 'var(--brand-grad)', transition: 'width 0.3s ease' },
+  batchBarText: { fontSize: 11, color: 'var(--t21)', marginTop: 4 },
 
   /* 并发数滑块 */
-  concurRow: { marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', background: '#fafbfd', borderRadius: 6, border: '1px solid #f0f0f0' },
-  concurLabel: { fontSize: 11, fontWeight: 600, color: '#6b7280', flexShrink: 0 },
-  concurSlider: { flex: 1, minWidth: 60, accentColor: '#1677ff' },
-  concurValue: { fontSize: 12, fontWeight: 700, color: '#1677ff', minWidth: 12, textAlign: 'center' },
-  concurHint: { fontSize: 10.5, color: '#8c8c8c', flexShrink: 0 },
+  concurRow: { marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', background: 'var(--t11)', borderRadius: 6, border: '1px solid var(--t08)' },
+  concurLabel: { fontSize: 11, fontWeight: 600, color: 'var(--t03)', flexShrink: 0 },
+  concurSlider: { flex: 1, minWidth: 60, accentColor: 'var(--brand)' },
+  concurValue: { fontSize: 12, fontWeight: 700, color: 'var(--brand-ink)', minWidth: 12, textAlign: 'center' },
+  concurHint: { fontSize: 10.5, color: 'var(--t01)', flexShrink: 0 },
   queueSubActions: { display: 'flex', gap: 6, marginTop: 6 },
-  queueSubBtn: { flex: 1, fontSize: 11, padding: '4px 6px', borderRadius: 6, border: '1px solid #e5e7eb', background: '#fafbfd', color: '#6b7280', cursor: 'pointer' },
-  sampleHint: { fontSize: 12, color: '#8c8c8c', lineHeight: 1.6 },
-  sampleBtn: { textAlign: 'left', border: '1px solid #e3e8ef', borderRadius: 10, padding: '10px 12px', background: '#fafcff', cursor: 'pointer' },
-  sampleTitle: { fontSize: 13.5, fontWeight: 600, color: '#1f2937' },
-  sampleTag: { display: 'inline-block', fontSize: 11, color: '#722ed1', background: '#f4ecff', padding: '1px 8px', borderRadius: 10, margin: '4px 0' },
-  sampleCC: { fontSize: 12, color: '#6b7280', lineHeight: 1.5 },
-  newCaseBtn: { fontSize: 12, padding: '8px', borderRadius: 8, border: '1px dashed #b7c4d6', background: '#fff', color: '#1677ff', cursor: 'pointer' },
+  queueSubBtn: { flex: 1, fontSize: 11, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--t08)', background: 'var(--t11)', color: 'var(--t03)', cursor: 'pointer' },
+  sampleHint: { fontSize: 12, color: 'var(--t01)', lineHeight: 1.6 },
+  sampleBtn: { textAlign: 'left', border: '1px solid var(--t08)', borderRadius: 10, padding: '10px 12px', background: 'var(--t11)', cursor: 'pointer' },
+  sampleTitle: { fontSize: 13.5, fontWeight: 600, color: 'var(--t07)' },
+  sampleTag: { display: 'inline-block', fontSize: 11, color: 'var(--mas-violet)', background: 'var(--mas-violet-soft)', padding: '1px 8px', borderRadius: 10, margin: '4px 0' },
+  sampleCC: { fontSize: 12, color: 'var(--t03)', lineHeight: 1.5 },
+  newCaseBtn: { fontSize: 12, padding: '8px', borderRadius: 8, border: '1px dashed var(--brand-line)', background: 'var(--t-card)', color: 'var(--brand-ink)', cursor: 'pointer' },
 
   srcGroup: { marginBottom: 12 },
   srcGroupHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, marginBottom: 6 },
-  srcAdd: { fontSize: 11, color: '#1677ff', background: 'none', border: 'none', cursor: 'pointer' },
-  srcEmpty: { fontSize: 11, color: '#c0c6ce', padding: '2px 0 6px' },
-  srcCard: { display: 'flex', alignItems: 'flex-start', gap: 8, padding: '7px 8px', background: '#f8fafc', border: '1px solid #eef1f5', borderRadius: 8, marginBottom: 6 },
+  srcAdd: { fontSize: 11, color: 'var(--brand-ink)', background: 'none', border: 'none', cursor: 'pointer' },
+  srcEmpty: { fontSize: 11, color: 'var(--t04)', padding: '2px 0 6px' },
+  srcCard: { display: 'flex', alignItems: 'flex-start', gap: 8, padding: '7px 8px', background: 'var(--t11)', border: '1px solid var(--t08)', borderRadius: 8, marginBottom: 6 },
   srcCheck: { paddingTop: 2 },
   srcName: { fontSize: 12.5, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
   srcMeta: { display: 'flex', gap: 8, alignItems: 'center', marginTop: 2 },
   srcStatus: { fontSize: 11, fontWeight: 600 },
-  srcSkip: { fontSize: 10, color: '#bbb' },
-  srcDegraded: { fontSize: 11, color: '#d48806', marginTop: 4, lineHeight: 1.5 },
-  srcDel: { border: 'none', background: 'none', color: '#c0c6ce', cursor: 'pointer', fontSize: 16, lineHeight: 1 },
+  srcSkip: { fontSize: 10, color: 'var(--t04)' },
+  srcDegraded: { fontSize: 11, color: 'var(--warn)', marginTop: 4, lineHeight: 1.5 },
+  srcDel: { border: 'none', background: 'none', color: 'var(--t04)', cursor: 'pointer', fontSize: 16, lineHeight: 1 },
 
-  midEmpty: { fontSize: 13, color: '#9aa4b2', padding: '30px 10px', lineHeight: 1.7, textAlign: 'center' },
-  midHint: { fontSize: 11.5, color: '#6b7280', padding: '4px 4px 10px', borderBottom: '1px solid #f0f0f0', marginBottom: 10 },
+  midEmpty: { fontSize: 13, color: 'var(--t01)', padding: '30px 10px', lineHeight: 1.7, textAlign: 'center' },
+  midHint: { fontSize: 11.5, color: 'var(--t03)', padding: '4px 4px 10px', borderBottom: '1px solid var(--t08)', marginBottom: 10 },
 
   /* SummaryPanel · 分源精炼摘要 */
-  sumGroup: { marginBottom: 14, padding: '10px 12px', background: '#fff', border: '1px solid #e5e7eb', borderLeft: '3px solid #ccc', borderRadius: 8 },
+  sumGroup: { marginBottom: 14, padding: '10px 12px', background: 'var(--t-card)', border: '1px solid var(--t08)', borderLeft: '3px solid var(--t06)', borderRadius: 8 },
   sumGroupHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  sumEmpty: { fontSize: 11.5, color: '#bfbfbf', fontStyle: 'italic', padding: '4px 0' },
-  sumNarr: { fontSize: 12.5, color: '#374151', lineHeight: 1.7, padding: '6px 10px', background: '#fafbfd', borderRadius: 6, marginBottom: 8 },
+  sumEmpty: { fontSize: 11.5, color: 'var(--t01)', fontStyle: 'italic', padding: '4px 0' },
+  sumNarr: { fontSize: 12.5, color: 'var(--t16)', lineHeight: 1.7, padding: '6px 10px', background: 'var(--t11)', borderRadius: 6, marginBottom: 8 },
   // 摘要 bullet 行：类型标签加粗 + 圆点
   sumNarrItem: { display: 'flex', alignItems: 'flex-start', gap: 6, padding: '1px 0' },
-  sumNarrDot: { color: '#9ca3af', flexShrink: 0, lineHeight: 1.7 },
-  sumNarrLabel: { fontWeight: 700, color: '#1f2937' },
+  sumNarrDot: { color: 'var(--t04)', flexShrink: 0, lineHeight: 1.7 },
+  sumNarrLabel: { fontWeight: 700, color: 'var(--t10)' },
   sumFeatWrap: { display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
   sumFeatChip: { display: 'inline-flex', alignItems: 'center', padding: '4px 10px', borderRadius: 14, fontSize: 11.5, border: '1px solid', lineHeight: 1.4 },
   // 分簇小标题（⚠危急 / ↑偏高 / ↓偏低 / ●异常所见）
@@ -3186,7 +3199,7 @@ const S = {
     padding: '3px 0',
     fontSize: 12.5,
     lineHeight: 1.55,
-    color: '#374151',
+    color: 'var(--t16)',
     display: 'flex',
     flexWrap: 'wrap',
     alignItems: 'baseline',
@@ -3196,18 +3209,18 @@ const S = {
     display: 'inline-block',
     width: 14,
     textAlign: 'center',
-    color: '#6b7280',
+    color: 'var(--t03)',
     fontWeight: 700,
     flexShrink: 0,
   },
-  sumFeatListName: { color: '#1f2937', fontWeight: 600 },
-  sumFeatListVal: { color: '#374151' },
-  sumFeatListRef: { color: '#9ca3af', fontSize: 11 },
+  sumFeatListName: { color: 'var(--t10)', fontWeight: 600 },
+  sumFeatListVal: { color: 'var(--t16)' },
+  sumFeatListRef: { color: 'var(--t04)', fontSize: 11 },
   sumFeatListTag: {
     marginLeft: 6,
     fontSize: 10.5,
-    color: '#c41d7f',
-    background: '#fff0f6',
+    color: 'var(--brand-ink)',
+    background: 'var(--brand-soft)',
     padding: '0 6px',
     borderRadius: 4,
   },
@@ -3266,143 +3279,144 @@ const S = {
     padding: '8px 10px 8px 12px',
     marginBottom: 6,
     fontSize: 12.5,
-    color: '#374151',
+    color: 'var(--t16)',
     lineHeight: 1.5,
-    borderLeft: '3px solid #ccc',
+    borderLeft: '3px solid var(--t06)',
     borderRadius: '0 8px 8px 0',
   },
-  sumSrcRow: { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, paddingTop: 6, borderTop: '1px dashed #f0f0f0' },
-  sumSrcBtn: { fontSize: 10.5, padding: '3px 8px', borderRadius: 4, border: '1px solid #d9d9d9', background: '#fff', color: '#6b7280', cursor: 'pointer' },
+  sumSrcRow: { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, paddingTop: 6, borderTop: '1px dashed var(--t08)' },
+  sumSrcBtn: { fontSize: 10.5, padding: '3px 8px', borderRadius: 4, border: '1px solid var(--t08)', background: 'var(--t-card)', color: 'var(--t03)', cursor: 'pointer' },
 
   /* DiagnosisListPanel · 树形诊断 */
-  diagHint: { fontSize: 12, color: '#4b5563', padding: '8px 10px', background: '#f0f7ff', border: '1px solid #d0e6ff', borderRadius: 8, marginBottom: 10, lineHeight: 1.6 },
-  diagCard: { padding: '10px 12px', marginBottom: 10, background: '#fff', border: '1px solid #e5e7eb', borderLeft: '4px solid #ccc', borderRadius: 8 },
+  diagHint: { fontSize: 12, color: 'var(--t21)', padding: '8px 10px', background: 'var(--brand-soft)', border: '1px solid var(--brand-line)', borderRadius: 8, marginBottom: 10, lineHeight: 1.6 },
+  diagCard: { padding: '10px 12px', marginBottom: 10, background: 'var(--t-card)', border: '1px solid var(--t08)', borderLeft: '4px solid var(--t06)', borderRadius: 8 },
   diagHead: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' },
   diagPri: { fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 10 },
-  diagName: { fontSize: 14, fontWeight: 700, color: '#1f2937', flex: 1, minWidth: 0 },
-  diagCat: { fontSize: 10.5, color: '#8c8c8c', background: '#f5f5f5', padding: '1px 6px', borderRadius: 4 },
+  diagName: { fontSize: 14, fontWeight: 700, color: 'var(--t10)', flex: 1, minWidth: 0 },
+  diagCat: { fontSize: 10.5, color: 'var(--t01)', background: 'var(--t11)', padding: '1px 6px', borderRadius: 4 },
   diagBlock: { marginTop: 6 },
-  diagBlockLabel: { fontSize: 11, fontWeight: 700, color: '#8c8c8c', marginBottom: 3 },
-  diagBlockBody: { fontSize: 12, color: '#374151', lineHeight: 1.65, paddingLeft: 4 },
-  diagUl: { fontSize: 12, color: '#374151', lineHeight: 1.7, margin: '2px 0 0 20px', paddingLeft: 0 },
-  diagRiskChip: { display: 'inline-block', fontSize: 11, color: '#fa541c', background: '#fff2e8', padding: '1px 8px', borderRadius: 10, marginRight: 4, marginTop: 2 },
-  diagUncertain: { marginTop: 14, padding: '10px 12px', background: '#fffbe6', border: '1px solid #ffe58f', borderRadius: 8 },
-  diagUncertainHead: { fontSize: 12.5, fontWeight: 700, color: '#d48806', marginBottom: 4 },
+  diagBlockLabel: { fontSize: 11, fontWeight: 700, color: 'var(--t01)', marginBottom: 3 },
+  diagBlockBody: { fontSize: 12, color: 'var(--t16)', lineHeight: 1.65, paddingLeft: 4 },
+  diagUl: { fontSize: 12, color: 'var(--t16)', lineHeight: 1.7, margin: '2px 0 0 20px', paddingLeft: 0 },
+  diagRiskChip: { display: 'inline-block', fontSize: 11, color: 'var(--danger)', background: 'var(--danger-soft)', padding: '1px 8px', borderRadius: 10, marginRight: 4, marginTop: 2 },
+  diagUncertain: { marginTop: 14, padding: '10px 12px', background: 'var(--warn-soft)', border: '1px solid var(--warn)', borderRadius: 8 },
+  diagUncertainHead: { fontSize: 12.5, fontWeight: 700, color: 'var(--warn)', marginBottom: 4 },
 
   /* 资料解析进度面板 */
-  parseBox: { border: '1px solid #d0e6ff', background: 'linear-gradient(180deg,#f0f7ff,#ffffff)', borderRadius: 10, padding: '12px 14px', marginBottom: 14 },
+  parseBox: { border: '1px solid var(--brand-line)', background: 'var(--t-card)', borderRadius: 10, padding: '12px 14px', marginBottom: 14 },
   parseHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  parseTitle: { fontSize: 13.5, fontWeight: 700, color: '#1677ff' },
-  parseSub: { fontSize: 11.5, color: '#6b7280' },
-  parseBar: { height: 10, background: '#e6f0ff', borderRadius: 6, overflow: 'hidden', marginBottom: 6 },
+  parseTitle: { fontSize: 13.5, fontWeight: 700, color: 'var(--brand-ink)' },
+  parseSub: { fontSize: 11.5, color: 'var(--t03)' },
+  parseBar: { height: 10, background: 'var(--brand-soft)', borderRadius: 6, overflow: 'hidden', marginBottom: 6 },
   parseBarFill: { height: '100%', borderRadius: 6 },
-  parseFoot: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#6b7280', flexWrap: 'wrap', gap: 8 },
-  parseHint: { marginTop: 6, fontSize: 11, color: '#8c8c8c', fontStyle: 'italic' },
+  parseFoot: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--t03)', flexWrap: 'wrap', gap: 8 },
+  parseHint: { marginTop: 6, fontSize: 11, color: 'var(--t01)', fontStyle: 'italic' },
 
   /* 队列卡片进度条（小） */
-  queueItemBar: { marginTop: 3, height: 3, background: '#e6f0ff', borderRadius: 2, overflow: 'hidden' },
+  queueItemBar: { marginTop: 3, height: 3, background: 'var(--brand-soft)', borderRadius: 2, overflow: 'hidden' },
   queueItemBarFill: { height: '100%', borderRadius: 2, transition: 'width 0.2s ease' },
 
   /* 中间栏 tabs */
-  midTabsBar: { display: 'flex', gap: 4, borderBottom: '1px solid #e5e7eb', marginBottom: 12, overflowX: 'auto', flexShrink: 0 },
-  midTab: { flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, padding: '8px 14px', background: 'none', border: 'none', borderBottom: '2px solid transparent', color: '#6b7280', cursor: 'pointer', whiteSpace: 'nowrap' },
-  midTabActive: { color: '#1677ff', borderBottomColor: '#1677ff' },
-  midTabCount: { fontSize: 10, fontWeight: 600, background: '#f0f0f0', color: '#6b7280', padding: '1px 6px', borderRadius: 8 },
+  midTabsBar: { display: 'flex', gap: 4, borderBottom: '1px solid var(--t08)', marginBottom: 12, overflowX: 'auto', flexShrink: 0 },
+  midTab: { flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, padding: '8px 14px', background: 'none', border: 'none', borderBottom: '2px solid transparent', color: 'var(--t03)', cursor: 'pointer', whiteSpace: 'nowrap' },
+  midTabActive: { color: 'var(--brand-ink)', borderBottomColor: 'var(--brand)' },
+  midTabCount: { fontSize: 10, fontWeight: 600, background: 'var(--t11)', color: 'var(--t03)', padding: '1px 6px', borderRadius: 8 },
 
   /* Features tab */
   featSpBlock: { marginBottom: 14 },
-  featSpTitle: { fontSize: 12.5, fontWeight: 700, color: '#722ed1', marginBottom: 6, padding: '2px 4px' },
+  featSpTitle: { fontSize: 12.5, fontWeight: 700, color: 'var(--mas-violet)', marginBottom: 6, padding: '2px 4px' },
   featTable: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-  featTh: { textAlign: 'left', padding: '6px 8px', background: '#fafbfd', borderBottom: '1px solid #e5e7eb', fontWeight: 600, color: '#6b7280', fontSize: 11.5 },
-  featTd: { padding: '6px 8px', borderBottom: '1px solid #f0f0f0', verticalAlign: 'top' },
-  featTdSmall: { padding: '6px 8px', borderBottom: '1px solid #f0f0f0', fontSize: 11, color: '#6b7280', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  featTh: { textAlign: 'left', padding: '6px 8px', background: 'var(--t11)', borderBottom: '1px solid var(--t08)', fontWeight: 600, color: 'var(--t03)', fontSize: 11.5 },
+  featTd: { padding: '6px 8px', borderBottom: '1px solid var(--t08)', verticalAlign: 'top' },
+  featTdSmall: { padding: '6px 8px', borderBottom: '1px solid var(--t08)', fontSize: 11, color: 'var(--t03)', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   sevChip: { fontSize: 10.5, fontWeight: 600, padding: '1px 8px', borderRadius: 10 },
 
   /* Imaging tab */
-  imgCard: { border: '1px solid #e5e7eb', borderLeft: '3px solid #13a8a8', borderRadius: 8, padding: 10, marginBottom: 10, background: '#fafbfd' },
+  imgCard: { border: '1px solid var(--t08)', borderLeft: '3px solid var(--accent-teal)', borderRadius: 8, padding: 10, marginBottom: 10, background: 'var(--t11)' },
   imgCardHead: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' },
-  imgKind: { fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 8, background: '#e6fffb', color: '#13a8a8' },
-  imgId: { fontSize: 11, color: '#6b7280', fontFamily: 'ui-monospace, monospace' },
-  imgModality: { fontSize: 11, fontWeight: 600, color: '#722ed1', background: '#f4ecff', padding: '1px 8px', borderRadius: 8 },
-  imgBlocked: { fontSize: 10.5, fontWeight: 600, color: '#fa8c16', background: '#fff7e6', padding: '1px 6px', borderRadius: 8 },
-  imgHeadline: { fontSize: 12.5, fontWeight: 600, color: '#1f2937', marginBottom: 4, lineHeight: 1.6 },
-  imgMeta: { fontSize: 11.5, color: '#4b5563', marginTop: 4, lineHeight: 1.6 },
-  qChip: { display: 'inline-block', fontSize: 11, color: '#1677ff', background: '#e6f0ff', padding: '1px 8px', borderRadius: 8, marginRight: 4, marginTop: 2 },
-  imgList: { fontSize: 11.5, margin: '4px 0 0 16px', color: '#374151', lineHeight: 1.6 },
+  imgKind: { fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 8, background: 'color-mix(in srgb, var(--accent-teal) 14%, var(--t-card))', color: 'var(--teal-ink)' },
+  imgId: { fontSize: 11, color: 'var(--t03)', fontFamily: 'ui-monospace, monospace' },
+  imgModality: { fontSize: 11, fontWeight: 600, color: 'var(--mas-violet)', background: 'var(--mas-violet-soft)', padding: '1px 8px', borderRadius: 8 },
+  imgBlocked: { fontSize: 10.5, fontWeight: 600, color: 'var(--warn)', background: 'var(--warn-soft)', padding: '1px 6px', borderRadius: 8 },
+  imgHeadline: { fontSize: 12.5, fontWeight: 600, color: 'var(--t10)', marginBottom: 4, lineHeight: 1.6 },
+  imgMeta: { fontSize: 11.5, color: 'var(--t21)', marginTop: 4, lineHeight: 1.6 },
+  qChip: { display: 'inline-block', fontSize: 11, color: 'var(--brand-ink)', background: 'var(--brand-soft)', padding: '1px 8px', borderRadius: 8, marginRight: 4, marginTop: 2 },
+  imgList: { fontSize: 11.5, margin: '4px 0 0 16px', color: 'var(--t16)', lineHeight: 1.6 },
 
   /* RAG tab */
-  evCard: { border: '1px solid #e5e7eb', borderRadius: 8, padding: 10, marginBottom: 10, background: '#fff' },
+  evCard: { border: '1px solid var(--t08)', borderRadius: 8, padding: 10, marginBottom: 10, background: 'var(--t-card)' },
   evCardHead: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' },
-  evIdx: { fontSize: 11, fontWeight: 700, color: '#722ed1', background: '#f4ecff', padding: '1px 8px', borderRadius: 8 },
-  evTitleBig: { fontSize: 12.5, fontWeight: 600, color: '#1f2937', flex: 1, minWidth: 0 },
-  evGrade: { fontSize: 10.5, fontWeight: 600, color: '#389e0d', background: '#eaffe6', padding: '1px 6px', borderRadius: 8 },
-  evUnused: { fontSize: 10.5, fontWeight: 600, color: '#8c8c8c', background: '#f0f0f0', padding: '1px 6px', borderRadius: 8 },
-  evScore: { fontSize: 10.5, color: '#8c8c8c' },
-  evId: { fontSize: 10.5, color: '#8c8c8c', fontFamily: 'ui-monospace, monospace', marginBottom: 4 },
-  evSnippet: { fontSize: 12, color: '#374151', lineHeight: 1.6, background: '#fafbfd', padding: 8, borderRadius: 6, whiteSpace: 'pre-wrap' },
-  evNote: { fontSize: 12.5, color: '#1f2937', lineHeight: 1.7, background: '#f0f7ff', padding: 8, borderRadius: 6, whiteSpace: 'pre-wrap', marginTop: 4 },
-  evToggleBtn: { marginTop: 6, fontSize: 12, color: '#1677ff', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 },
+  evIdx: { fontSize: 11, fontWeight: 700, color: 'var(--mas-violet)', background: 'var(--mas-violet-soft)', padding: '1px 8px', borderRadius: 8 },
+  evTitleBig: { fontSize: 12.5, fontWeight: 600, color: 'var(--t10)', flex: 1, minWidth: 0 },
+  evGrade: { fontSize: 10.5, fontWeight: 600, color: 'var(--ok)', background: 'var(--ok-soft)', padding: '1px 6px', borderRadius: 8 },
+  evUnused: { fontSize: 10.5, fontWeight: 600, color: 'var(--t01)', background: 'var(--t11)', padding: '1px 6px', borderRadius: 8 },
+  evScore: { fontSize: 10.5, color: 'var(--t01)' },
+  evId: { fontSize: 10.5, color: 'var(--t01)', fontFamily: 'ui-monospace, monospace', marginBottom: 4 },
+  evSnippet: { fontSize: 12, color: 'var(--t16)', lineHeight: 1.6, background: 'var(--t11)', padding: 8, borderRadius: 6, whiteSpace: 'pre-wrap' },
+  evNote: { fontSize: 12.5, color: 'var(--t10)', lineHeight: 1.7, background: 'var(--brand-soft)', padding: 8, borderRadius: 6, whiteSpace: 'pre-wrap', marginTop: 4 },
+  evToggleBtn: { marginTop: 6, fontSize: 12, color: 'var(--brand-ink)', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 },
 
   /* Critique tab */
   critStats: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 12 },
-  critStat: { textAlign: 'center', padding: '10px 6px', background: '#fafbfd', borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 10.5, color: '#8c8c8c' },
-  critHR: { padding: 10, background: '#e6f0ff', border: '1px solid #91caff', color: '#1677ff', borderRadius: 8, marginBottom: 12, fontSize: 12.5, lineHeight: 1.6 },
-  critSecTitle: { fontSize: 12.5, fontWeight: 700, color: '#374151', marginTop: 8, marginBottom: 6 },
-  critCard: { border: '1px solid #e5e7eb', borderLeft: '3px solid #1677ff', borderRadius: 8, padding: 10, marginBottom: 8, background: '#fafbfd' },
-  critCardHead: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap', fontSize: 11.5, color: '#4b5563' },
+  critStat: { textAlign: 'center', padding: '10px 6px', background: 'var(--t11)', borderRadius: 8, border: '1px solid var(--t08)', fontSize: 10.5, color: 'var(--t01)' },
+  critHR: { padding: 10, background: 'var(--brand-soft)', border: '1px solid var(--brand-line)', color: 'var(--brand-ink)', borderRadius: 8, marginBottom: 12, fontSize: 12.5, lineHeight: 1.6 },
+  critSecTitle: { fontSize: 12.5, fontWeight: 700, color: 'var(--t16)', marginTop: 8, marginBottom: 6 },
+  critCard: { border: '1px solid var(--t08)', borderLeft: '3px solid var(--brand)', borderRadius: 8, padding: 10, marginBottom: 8, background: 'var(--t11)' },
+  critCardHead: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap', fontSize: 11.5, color: 'var(--t21)' },
   critPass: { fontSize: 11.5, fontWeight: 600 },
-  critReroute: { fontSize: 10.5, fontWeight: 600, color: '#fa541c', background: '#fff2e8', padding: '1px 6px', borderRadius: 8 },
-  critList: { fontSize: 11.5, margin: '4px 0 0 16px', color: '#374151', lineHeight: 1.6 },
-  critInvalid: { fontSize: 11.5, color: '#cf1322', marginTop: 4 },
-  critWarnList: { fontSize: 11.5, color: '#ad6800', lineHeight: 1.6, background: '#fff7e6', border: '1px solid #ffe7ba', borderRadius: 8, padding: '8px 16px', margin: 0, listStylePosition: 'inside' },
-  sumCard: { border: '1px solid #eef1f5', borderLeft: '3px solid #ddd', borderRadius: 10, padding: '10px 12px', marginBottom: 10, background: '#fff' },
+  critReroute: { fontSize: 10.5, fontWeight: 600, color: 'var(--danger)', background: 'var(--danger-soft)', padding: '1px 6px', borderRadius: 8 },
+  critList: { fontSize: 11.5, margin: '4px 0 0 16px', color: 'var(--t16)', lineHeight: 1.6 },
+  critInvalid: { fontSize: 11.5, color: 'var(--danger)', marginTop: 4 },
+  critWarnList: { fontSize: 11.5, color: 'var(--warn)', lineHeight: 1.6, background: 'var(--warn-soft)', border: '1px solid var(--warn)', borderRadius: 8, padding: '8px 16px', margin: 0, listStylePosition: 'inside' },
+  sumCard: { border: '1px solid var(--t08)', borderLeft: '3px solid var(--t06)', borderRadius: 10, padding: '10px 12px', marginBottom: 10, background: 'var(--t-card)' },
   sumHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8 },
   confTag: { fontSize: 10.5, fontWeight: 600, padding: '1px 7px', borderRadius: 9 },
-  timeTag: { fontSize: 10.5, color: '#9aa4b2' },
-  sumEdit: { fontSize: 11, color: '#1677ff', background: 'none', border: 'none', cursor: 'pointer' },
-  sumView: { fontSize: 11, color: '#13a8a8', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 },
+  timeTag: { fontSize: 10.5, color: 'var(--t01)' },
+  sumEdit: { fontSize: 11, color: 'var(--brand-ink)', background: 'none', border: 'none', cursor: 'pointer' },
+  sumView: { fontSize: 11, color: 'var(--teal-ink)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 },
   modalMask: { position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
-  modalBox: { width: 'min(900px, 92vw)', maxHeight: '86vh', background: '#fff', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden' },
-  modalHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid #eef1f5' },
-  modalClose: { border: 'none', background: 'none', fontSize: 22, lineHeight: 1, color: '#8c8c8c', cursor: 'pointer' },
+  modalBox: { width: 'min(900px, 92vw)', maxHeight: '86vh', background: 'var(--t-card)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden' },
+  modalHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid var(--t08)' },
+  modalClose: { border: 'none', background: 'none', fontSize: 22, lineHeight: 1, color: 'var(--t01)', cursor: 'pointer' },
   modalBody: { padding: 16, overflowY: 'auto' },
-  viewerHint: { fontSize: 13, color: '#8c8c8c', padding: '24px', textAlign: 'center' },
-  viewerText: { whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 13, lineHeight: 1.75, color: '#374151', fontFamily: 'inherit', margin: 0 },
+  viewerHint: { fontSize: 13, color: 'var(--t01)', padding: '24px', textAlign: 'center' },
+  viewerText: { whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 13, lineHeight: 1.75, color: 'var(--t16)', fontFamily: 'inherit', margin: 0 },
   thumbGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 },
-  thumbItem: { border: '1px solid #eef1f5', borderRadius: 8, overflow: 'hidden', cursor: 'pointer', background: '#000' },
+  // DICOM / 影像缩略图保持黑底（不随主题变浅）
+  thumbItem: { border: '1px solid var(--t08)', borderRadius: 8, overflow: 'hidden', cursor: 'pointer', background: '#000' },
   thumbImg: { width: '100%', height: 130, objectFit: 'contain', display: 'block', background: '#000' },
   thumbCap: { fontSize: 10.5, color: '#cfd8e3', background: '#0b1220', padding: '4px 6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
   bigMask: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100 },
   bigBox: { width: 'min(880px, 94vw)', maxHeight: '92vh', background: '#0b1220', borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column' },
   bigImg: { maxWidth: '100%', maxHeight: '74vh', objectFit: 'contain', margin: '0 auto', display: 'block', borderRadius: 6 },
-  sumImg: { maxWidth: 180, borderRadius: 8, border: '1px solid #eef1f5', margin: '2px 0 8px', display: 'block' },
-  sumBody: { fontSize: 13, color: '#374151', lineHeight: 1.7, whiteSpace: 'pre-wrap' },
-  sumTextarea: { width: '100%', minHeight: 90, fontSize: 13, lineHeight: 1.6, border: '1px solid #91caff', borderRadius: 6, padding: 8, resize: 'vertical', fontFamily: 'inherit' },
+  sumImg: { maxWidth: 180, borderRadius: 8, border: '1px solid var(--t08)', margin: '2px 0 8px', display: 'block' },
+  sumBody: { fontSize: 13, color: 'var(--t16)', lineHeight: 1.7, whiteSpace: 'pre-wrap' },
+  sumTextarea: { width: '100%', minHeight: 90, fontSize: 13, lineHeight: 1.6, border: '1px solid var(--brand-line)', borderRadius: 6, padding: 8, resize: 'vertical', fontFamily: 'inherit', background: 'var(--t-card)', color: 'var(--t07)' },
   kfWrap: { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 },
-  kfChip: { fontSize: 11.5, color: '#cf1322', background: '#fff1f0', border: '1px solid #ffccc7', padding: '2px 8px', borderRadius: 10 },
-  uncWrap: { fontSize: 11.5, color: '#8c8c8c', marginTop: 6, lineHeight: 1.5 },
+  kfChip: { fontSize: 11.5, color: 'var(--danger)', background: 'var(--danger-soft)', border: '1px solid var(--danger)', padding: '2px 8px', borderRadius: 10 },
+  uncWrap: { fontSize: 11.5, color: 'var(--t01)', marginTop: 6, lineHeight: 1.5 },
 
-  precheck: { background: '#f8fafc', border: '1px solid #eef1f5', borderRadius: 10, padding: '10px 12px', marginBottom: 12 },
-  precheckTitle: { fontSize: 12.5, fontWeight: 700, color: '#374151', marginBottom: 6 },
-  precheckRow: { fontSize: 12.5, color: '#4b5563', margin: '4px 0' },
+  precheck: { background: 'var(--t11)', border: '1px solid var(--t08)', borderRadius: 10, padding: '10px 12px', marginBottom: 12 },
+  precheckTitle: { fontSize: 12.5, fontWeight: 700, color: 'var(--t16)', marginBottom: 6 },
+  precheckRow: { fontSize: 12.5, color: 'var(--t21)', margin: '4px 0' },
   planWrap: { display: 'flex', flexDirection: 'column', gap: 10 },
   planTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
-  planFrom: { fontSize: 11.5, color: '#722ed1', fontWeight: 600 },
-  miniBtn: { fontSize: 11, padding: '3px 10px', borderRadius: 6, border: '1px solid #d9d9d9', background: '#fff', cursor: 'pointer' },
-  planCard: { border: '1px solid #eef1f5', borderRadius: 10, overflow: 'hidden' },
-  planCardRisk: { border: '1px solid #ffccc7' },
-  planCardHead: { fontSize: 13, fontWeight: 700, color: '#1d39c4', background: '#f0f5ff', padding: '7px 12px', borderLeft: '4px solid #1677ff' },
-  planCardHeadRisk: { color: '#cf1322', background: '#fff1f0', borderLeft: '4px solid #cf1322' },
-  planCardBody: { fontSize: 13, color: '#374151', padding: '8px 12px' },
+  planFrom: { fontSize: 11.5, color: 'var(--mas-violet)', fontWeight: 600 },
+  miniBtn: { fontSize: 11, padding: '3px 10px', borderRadius: 6, border: '1px solid var(--t08)', background: 'var(--t-card)', color: 'var(--t21)', cursor: 'pointer' },
+  planCard: { border: '1px solid var(--t08)', borderRadius: 10, overflow: 'hidden' },
+  planCardRisk: { border: '1px solid var(--danger)' },
+  planCardHead: { fontSize: 13, fontWeight: 700, color: 'var(--brand-ink)', background: 'var(--brand-soft)', padding: '7px 12px', borderLeft: '4px solid var(--brand)' },
+  planCardHeadRisk: { color: 'var(--danger)', background: 'var(--danger-soft)', borderLeft: '4px solid var(--danger)' },
+  planCardBody: { fontSize: 13, color: 'var(--t16)', padding: '8px 12px' },
   // T4 内联编辑分区
-  miniBtnGhost: { fontSize: 11, padding: '3px 10px', borderRadius: 6, border: '1px solid #e5e7eb', background: '#fafbfd', color: '#4b5563', cursor: 'pointer' },
-  rxBlock: { border: '1px solid #e5e7eb', borderRadius: 10, padding: 10, background: '#fafbfd' },
+  miniBtnGhost: { fontSize: 11, padding: '3px 10px', borderRadius: 6, border: '1px solid var(--t08)', background: 'var(--t11)', color: 'var(--t21)', cursor: 'pointer' },
+  rxBlock: { border: '1px solid var(--t08)', borderRadius: 10, padding: 10, background: 'var(--t11)' },
   rxBlockHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, fontSize: 13 },
   rxViewText: {
     margin: 0, padding: '6px 4px',
     fontFamily: 'inherit',
     fontSize: 13, lineHeight: 1.7,
-    color: '#1f2937',
+    color: 'var(--t10)',
     whiteSpace: 'pre-wrap',
     wordBreak: 'break-word',
     background: 'transparent',
@@ -3414,9 +3428,9 @@ const S = {
     padding: 8,
     fontFamily: 'inherit',
     fontSize: 13, lineHeight: 1.7,
-    color: '#1f2937',
-    background: '#fff',
-    border: '1px solid #d9d9d9',
+    color: 'var(--t10)',
+    background: 'var(--t-card)',
+    border: '1px solid var(--t08)',
     borderRadius: 6,
     resize: 'vertical',
   },
@@ -3425,20 +3439,20 @@ const S = {
     fontSize: 12.5, fontWeight: 600,
     padding: '8px 16px',
     borderRadius: 8,
-    border: '1px dashed #722ed1',
-    background: '#f9f0ff',
-    color: '#722ed1',
+    border: '1px dashed var(--mas-violet)',
+    background: 'var(--mas-violet-soft)',
+    color: 'var(--mas-violet)',
     cursor: 'pointer',
     transition: 'all 0.2s',
   },
-  generating: { fontSize: 13, color: '#722ed1', padding: '20px 10px', textAlign: 'center' },
-  planPlaceholder: { fontSize: 12.5, color: '#9aa4b2', padding: '16px 10px', lineHeight: 1.7, textAlign: 'center' },
+  generating: { fontSize: 13, color: 'var(--mas-violet)', padding: '20px 10px', textAlign: 'center' },
+  planPlaceholder: { fontSize: 12.5, color: 'var(--t01)', padding: '16px 10px', lineHeight: 1.7, textAlign: 'center' },
 
-  evWrap: { marginTop: 14, borderTop: '1px dashed #e3e8ef', paddingTop: 12 },
-  evTitle: { fontSize: 12.5, fontWeight: 700, color: '#374151', marginBottom: 8 },
+  evWrap: { marginTop: 14, borderTop: '1px dashed var(--t08)', paddingTop: 12 },
+  evTitle: { fontSize: 12.5, fontWeight: 700, color: 'var(--t16)', marginBottom: 8 },
   // evCard / evIdx / evScore 已在上方 RAG tab 定义，勿重复（避免 Vite Duplicate key warning）
   evHead: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' },
-  evName: { fontSize: 12, fontWeight: 600, color: '#374151', flex: 1, minWidth: 0 },
-  evUsed: { fontSize: 10, color: '#389e0d', background: '#eaffe6', padding: '1px 6px', borderRadius: 8 },
-  evSnip: { fontSize: 12, color: '#6b7280', lineHeight: 1.6 },
+  evName: { fontSize: 12, fontWeight: 600, color: 'var(--t16)', flex: 1, minWidth: 0 },
+  evUsed: { fontSize: 10, color: 'var(--ok)', background: 'var(--ok-soft)', padding: '1px 6px', borderRadius: 8 },
+  evSnip: { fontSize: 12, color: 'var(--t03)', lineHeight: 1.6 },
 };

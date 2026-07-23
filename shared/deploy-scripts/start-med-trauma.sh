@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start med-trauma frontend (:5180) + backend (:8080) in tmux session med-trauma.
+# Start med-trauma frontend (:5141) + backend (:8011) in tmux session med-trauma.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -7,8 +7,8 @@ APP_DIR="$REPO_ROOT/apps/med-trauma"
 export PATH="/home/huojianfan/miniconda3/bin:${PATH:-}"
 
 SESSION="${MED_TRAUMA_SESSION:-med-trauma}"
-BACKEND_PORT="${MED_TRAUMA_API_PORT:-8080}"
-FRONTEND_PORT="${MED_TRAUMA_FRONTEND_PORT:-5180}"
+BACKEND_PORT="${MED_TRAUMA_API_PORT:-8011}"
+FRONTEND_PORT="${MED_TRAUMA_FRONTEND_PORT:-5141}"
 
 if [[ ! -d "$APP_DIR/backend" || ! -d "$APP_DIR/frontend" ]]; then
   echo "Missing apps/med-trauma. Expected frontend/ and backend/ under $APP_DIR"

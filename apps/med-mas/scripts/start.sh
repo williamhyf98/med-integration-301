@@ -63,7 +63,7 @@ export MAX_REFLECTION_ITERATIONS="${MAX_REFLECTION_ITERATIONS:-2}"
 # =========================================================
 export APP_ENV="${APP_ENV:-prod}"
 export APP_HOST="${APP_HOST:-0.0.0.0}"
-export APP_PORT="${APP_PORT:-8081}"
+export APP_PORT="${APP_PORT:-8012}"
 export APP_LOG_LEVEL="${APP_LOG_LEVEL:-INFO}"
 export APP_LOG_FORMAT="${APP_LOG_FORMAT:-json}"
 

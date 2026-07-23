@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stop med-trauma tmux session and listeners on 8080/5180.
+# Stop med-trauma tmux session and listeners on 8011/5141.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -24,9 +24,9 @@ else
 fi
 
 pkill -f "$APP_DIR/backend.*uvicorn" 2>/dev/null || true
-pkill -f "uvicorn main:app.*8080" 2>/dev/null || true
+pkill -f "uvicorn main:app.*8011" 2>/dev/null || true
 pkill -f "vite.*$APP_DIR/frontend" 2>/dev/null || true
-fuser -k 8080/tcp 2>/dev/null || true
-fuser -k 5180/tcp 2>/dev/null || true
+fuser -k 8011/tcp 2>/dev/null || true
+fuser -k 5141/tcp 2>/dev/null || true
 
-echo "Med-trauma stop done. Check: ss -tln | grep -E ':5180|:8080'"
+echo "Med-trauma stop done. Check: ss -tln | grep -E ':5141|:8011'"

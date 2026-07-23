@@ -1,4 +1,4 @@
-// 多源输入辅助诊疗智能体系统 —— 内置样例病例
+// 九格重症辅助诊疗助手 —— 内置样例病例
 // 目的：现场演示可离线复现（含预设分源摘要 / 诊疗方案 / RAG 证据）。
 // 点击「生成诊疗方案」时会调用真实后端模型覆盖 plan；无后端/失败时回退到此处 planPreset。
 
@@ -18,11 +18,11 @@ function placeholderFrame(label, tint = '#0f2a43') {
 
 // 与真实病例目录 4 大类对齐：文书资料 / 检查报告 / 检验报告 / 医学影像（+ 其他兜底）
 export const SOURCE_TYPES = [
-  { id: 'medical_record', label: '文书资料', color: '#722ed1', icon: '📝' },
-  { id: 'exam_report', label: '检查报告', color: '#1677ff', icon: '📋' },
-  { id: 'lab_report', label: '检验报告', color: '#13a8a8', icon: '🧪' },
-  { id: 'medical_image', label: '医学影像', color: '#fa8c16', icon: '🩻' },
-  { id: 'other', label: '其他文本', color: '#8c8c8c', icon: '📄' },
+  { id: 'medical_record', label: '文书资料', color: 'var(--mas-violet)', icon: '📝' },
+  { id: 'exam_report', label: '检查报告', color: 'var(--brand-ink)', icon: '📋' },
+  { id: 'lab_report', label: '检验报告', color: 'var(--teal-ink)', icon: '🧪' },
+  { id: 'medical_image', label: '医学影像', color: 'var(--warn)', icon: '🩻' },
+  { id: 'other', label: '其他文本', color: 'var(--t01)', icon: '📄' },
 ];
 
 // 兼容旧样例里的 image/dicom 类型 → 医学影像

@@ -41,4 +41,4 @@ if [[ "${SKIP_MED_MAS_STOP:-0}" != "1" ]]; then
   bash "$SCRIPT_DIR/stop-med-mas.sh" || true
 fi
 
-echo "Stop done. Check: ss -tln | grep -E ':5173|:8000|:5180|:8080|:5175|:8081|:81'"
+echo "Stop done. Check: ss -tln | grep -E ':5140|:8010|:5141|:8011|:5142|:8012|:81'"

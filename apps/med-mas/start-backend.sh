@@ -29,7 +29,7 @@ set -a
 source "$ROOT/.env"
 set +a
 
-PORT="${APP_PORT:-8081}"
+PORT="${APP_PORT:-8012}"
 HOST="${APP_HOST:-0.0.0.0}"
 echo "启动 med-mas 后端 → http://127.0.0.1:${PORT}/docs  (RAG_ENABLED=${RAG_ENABLED:-false})"
 cd "$ROOT"

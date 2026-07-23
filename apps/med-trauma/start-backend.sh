@@ -24,7 +24,7 @@ if ! "$PYTHON" -c "import fastapi" 2>/dev/null; then
   "$PYTHON" -m pip install -r requirements.txt -q
 fi
 
-PORT=$(grep -E '^API_PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r' || echo 8080)
-PORT=${PORT:-8080}
+PORT=$(grep -E '^API_PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r' || echo 8011)
+PORT=${PORT:-8011}
 echo "启动战创伤后端 API → http://127.0.0.1:${PORT}/docs"
 exec "$PYTHON" -m uvicorn main:app --host 0.0.0.0 --port "${PORT}" --reload

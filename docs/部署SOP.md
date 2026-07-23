@@ -4,7 +4,7 @@
 
 - 对话后端：`apps/dialogue/backend/`（入口 `serve_vllm.py`）
 - 对话前端：`apps/dialogue/frontend/`
-- 战创伤：`apps/med-trauma/{frontend,backend}`（旁路，端口 5180/8080）
+- 战创伤：`apps/med-trauma/{frontend,backend}`（旁路，端口 5141/8011）
 - 脚本：`apps/dialogue/scripts/`（评测/灌库，非日常启动）
 - 文档：`apps/dialogue/docs/`（dialogue 专属说明与素材）
 - 启停脚本：`shared/deploy-scripts/`（仓库根目录 `start.sh` / `stop.sh` 等为快捷入口）
@@ -20,13 +20,13 @@ bash start.sh
 
 - 模型：`Qwen3.5-122B-A10B-stage3-16k-ckpt212`
 - API：`http://10.31.112.47:8000/v1`
-- 前端：`http://<host>:5173/dialogue/`
-- 后端：`http://<host>:8000/docs`
+- 前端：`http://<host>:5140/dialogue/`
+- 后端：`http://<host>:8010/docs`
 - tmux：`med-display-backend`
 
 ## 战创伤演示（旁路双栈）
 
-与 dialogue **进程隔离**，互不影响。侧栏「战创伤演示」跳转到独立前端（网关下 `/med-trauma/`，直连默认 `http://<host>:5180/med-trauma/`）。
+与 dialogue **进程隔离**，互不影响。侧栏「战创伤演示」跳转到独立前端（网关下 `/med-trauma/`，直连默认 `http://<host>:5141/med-trauma/`）。
 
 ```bash
 bash start-med-trauma.sh

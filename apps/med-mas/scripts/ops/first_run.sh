@@ -121,7 +121,7 @@ fi
 set -a; source .env 2>/dev/null || true; set +a
 LLM_URL="${LLM_API_BASE:-http://10.31.112.47:8000/v1}"
 RAG_URL="${RAG_API_BASE:-http://127.0.0.1:18080}"
-APP_PORT_LOCAL="${APP_PORT:-8081}"
+APP_PORT_LOCAL="${APP_PORT:-8012}"
 echo "    LLM_API_BASE = $LLM_URL"
 echo "    RAG_API_BASE = $RAG_URL"
 echo "    APP_PORT     = $APP_PORT_LOCAL"

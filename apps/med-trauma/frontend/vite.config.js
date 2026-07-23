@@ -6,6 +6,8 @@ export default defineConfig({
   base: '/med-trauma/',
   cacheDir: '.vite',
   server: {
+    host: '0.0.0.0',
+    port: 5141,
     allowedHosts: true,
     watch: {
       ignored: [
@@ -20,14 +22,14 @@ export default defineConfig({
     },
     proxy: {
       '/api/med-trauma': {
-        target: 'http://127.0.0.1:8080',
+        target: 'http://127.0.0.1:8011',
         changeOrigin: true,
         timeout: 600_000,
         proxyTimeout: 600_000,
         rewrite: (path) => path.replace(/^\/api\/med-trauma/, ''),
       },
       '/api': {
-        target: 'http://127.0.0.1:8080',
+        target: 'http://127.0.0.1:8011',
         changeOrigin: true,
         timeout: 600_000,
         proxyTimeout: 600_000,

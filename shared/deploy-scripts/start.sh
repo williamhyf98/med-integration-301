@@ -11,8 +11,8 @@ export DEMO_DEFAULT_MODEL="${DEMO_DEFAULT_MODEL:-Qwen3.5-122B-A10B-stage3-16k-ck
 export DEMO_SKIP_MODEL_STARTUP="${DEMO_SKIP_MODEL_STARTUP:-1}"
 export VLLM_122B_API_BASE="${VLLM_122B_API_BASE:-http://10.31.112.47:8000/v1}"
 export VLLM_122B_MODEL_ID="${VLLM_122B_MODEL_ID:-Qwen3.5-122B-A10B-stage3-16k-ckpt212}"
-export SERVE_PORT="${SERVE_PORT:-8000}"
-export FRONTEND_PORT="${FRONTEND_PORT:-5173}"
+export SERVE_PORT="${SERVE_PORT:-8010}"
+export FRONTEND_PORT="${FRONTEND_PORT:-5140}"
 
 bash "$SCRIPT_DIR/deploy_demo.sh"
 
@@ -36,10 +36,10 @@ echo "  Frontend: http://127.0.0.1:${FRONTEND_PORT}/dialogue/"
 echo "  Backend:  http://127.0.0.1:${SERVE_PORT}/docs"
 echo "  tmux:     tmux attach -t med-display-backend"
 if [[ "${START_MED_TRAUMA:-0}" == "1" ]]; then
-  echo "  Med-trauma FE: http://127.0.0.1:5180/med-trauma/"
-  echo "  Med-trauma BE: http://127.0.0.1:8080/docs"
+  echo "  Med-trauma FE: http://127.0.0.1:5141/med-trauma/"
+  echo "  Med-trauma BE: http://127.0.0.1:8011/docs"
 fi
 if [[ "${START_MED_MAS:-0}" == "1" ]]; then
-  echo "  Med-mas FE: http://127.0.0.1:5175/med-mas/"
-  echo "  Med-mas BE: http://127.0.0.1:8081/docs"
+  echo "  Med-mas FE: http://127.0.0.1:5142/med-mas/"
+  echo "  Med-mas BE: http://127.0.0.1:8012/docs"
 fi

@@ -296,8 +296,8 @@ const VIEW_NAV = [
 ];
 
 /** 系统品牌名（侧栏） */
-const SYSTEM_NAME = '九格创伤救治助手';
-const SYSTEM_TAGLINE = '多模态创伤智能辅助救治';
+const SYSTEM_NAME = '九格创伤辅助救治助手';
+const SYSTEM_TAGLINE = '创伤辅助救治';
 
 /** 顶栏标题随当前视图切换 */
 const PAGE_VIEW_META = {

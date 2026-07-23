@@ -45,7 +45,7 @@ const STABLE_DEMO = String(import.meta.env.VITE_STABLE_DEMO || '').toLowerCase()
 // 稳定版保留的任务白名单
 const STABLE_TASK_IDS = ['general', 'war_trauma_diag'];
 
-/** 战创伤演示入口。网关同域用 /med-trauma/；直连 dialogue Vite(:5173) 时改跳 trauma Vite(:5180) */
+/** 战创伤演示入口。网关同域用 /med-trauma/；直连 dialogue Vite(:5140) 时改跳 trauma Vite(:5141) */
 const WAR_TRAUMA_APP_URL = (import.meta.env.VITE_WAR_TRAUMA_APP_URL && String(import.meta.env.VITE_WAR_TRAUMA_APP_URL).trim())
   ? String(import.meta.env.VITE_WAR_TRAUMA_APP_URL).trim()
   : '';
@@ -56,15 +56,15 @@ function openWarTraumaApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  // :80/:443/:3080（Node 网关回退）走同域路径；:5173 直连对话前端时必须跨到 :5180
+  // :80/:443/:3080（Node 网关回退）走同域路径；:5140 直连对话前端时必须跨到 :5141
   const onGateway = !port || port === '80' || port === '443' || port === '3080';
   const target = onGateway
     ? '/med-trauma/'
-    : `${protocol}//${hostname}:5180/med-trauma/`;
+    : `${protocol}//${hostname}:5141/med-trauma/`;
   window.location.assign(target);
 }
 
-/** 多源输入辅助诊疗（med-mas）。网关同域 /med-mas/；直连 dialogue 时跳 :5175 */
+/** 多源输入辅助诊疗（med-mas）。网关同域 /med-mas/；直连 dialogue 时跳 :5142 */
 const MED_MAS_APP_URL = (import.meta.env.VITE_MED_MAS_APP_URL && String(import.meta.env.VITE_MED_MAS_APP_URL).trim())
   ? String(import.meta.env.VITE_MED_MAS_APP_URL).trim()
   : '';
@@ -78,17 +78,29 @@ function openMedMasApp() {
   const onGateway = !port || port === '80' || port === '443' || port === '3080';
   const target = onGateway
     ? '/med-mas/'
-    : `${protocol}//${hostname}:5175/med-mas/`;
+    : `${protocol}//${hostname}:5142/med-mas/`;
   window.location.assign(target);
 }
 
 const DEMO_SESSION_PREFIX = '[DEMO]';
 const CHAT_SESSION_PREFIX = '[CHAT]';
 const MODEL_NAME_ALIAS = {
-  'Qwen3.5-9B': 'Qwen3.5-9B',
+  'Qwen3.5-9B': 'G9-V-Med',
   'G9-V-Med-0417-49000': 'G9-V-Med',
-  'Qwen3.5-122B-A10B-stage3-16k-ckpt212': '122B-stage3-ckpt212',
+  'Qwen3.5-122B-A10B-stage3-16k-ckpt212': 'G9-V-Med',
+  '0516-13000': 'G9-V-Med',
+  '9B-burn-continue': 'G9-V-Med',
+  'Burn-4B': 'G9-V-Med',
+  'G9-V-Med_260320': 'G9-V-Med',
+  'G9-V-Med-0320': 'G9-V-Med',
+  'med-mas': 'G9-V-Med',
 };
+
+/** 页面展示用模型名：统一为 G9-V-Med（内部仍用真实 model id 请求后端） */
+function aliasModelName(name) {
+  if (!name) return '';
+  return MODEL_NAME_ALIAS[name] || 'G9-V-Med';
+}
 
 const FALLBACK_INSTRUCT_PRESET = {
   temperature: 0,
@@ -248,10 +260,6 @@ function parseThinkBlock(text, opts = {}) {
 
   // 仍然无法切分，全部按思考过程展示
   return { thinking: thinkBody.trim(), answer: '' };
-}
-
-function aliasModelName(name) {
-  return MODEL_NAME_ALIAS[name] || name || '';
 }
 
 function isDemoSession(session) {
@@ -463,7 +471,7 @@ const styles = {
     flexShrink: 0,
     overflow: 'hidden',
   },
-  /** 与 med-trauma `S.sidebarTop` 对齐 */
+  /** 与 med-trauma / med-mas `S.sidebarTop` 对齐 */
   sidebarTop: {
     display: 'flex',
     alignItems: 'center',
@@ -471,7 +479,9 @@ const styles = {
     gap: 8,
     padding: '14px 12px',
     borderBottom: '1px solid var(--t08)',
+    height: 64,
     minHeight: 64,
+    boxSizing: 'border-box',
     flexShrink: 0,
   },
   sidebarBrand: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 },
@@ -491,19 +501,25 @@ const styles = {
     borderRadius: 10,
     display: 'block',
   },
-  sidebarBrandText: { minWidth: 0 },
+  sidebarBrandText: { minWidth: 0, overflow: 'hidden' },
   sidebarBrandTitle: {
     fontSize: 14,
     fontWeight: 800,
     color: 'var(--t10)',
     letterSpacing: 0.3,
     lineHeight: 1.2,
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
   sidebarBrandSub: {
     fontSize: 11,
     color: 'var(--t03)',
     marginTop: 2,
     lineHeight: 1.3,
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
   sidebarToggle: {
     width: 30,
@@ -1318,11 +1334,11 @@ const App = () => {
     };
     const fallbackModels = [
       { ...fallbackModelBase, name: 'G9-V-Med-0417-49000', display_name: 'G9-V-Med' },
-      { ...fallbackModelBase, name: '0516-13000', display_name: '0516-13000' },
-      { ...fallbackModelBase, name: '9B-burn-continue', display_name: '9B-burn-continue' },
-      { ...fallbackModelBase, name: 'Burn-4B', display_name: 'Burn-4B' },
-      { ...fallbackModelBase, name: 'Qwen3.5-9B', display_name: 'Qwen3.5-9B' },
-      { ...fallbackModelBase, name: 'Qwen3.5-122B-A10B-stage3-16k-ckpt212', display_name: '122B-stage3-ckpt212', recommended_max_tokens: 4096, recommended_max_tokens_think: 4096 },
+      { ...fallbackModelBase, name: '0516-13000', display_name: 'G9-V-Med' },
+      { ...fallbackModelBase, name: '9B-burn-continue', display_name: 'G9-V-Med' },
+      { ...fallbackModelBase, name: 'Burn-4B', display_name: 'G9-V-Med' },
+      { ...fallbackModelBase, name: 'Qwen3.5-9B', display_name: 'G9-V-Med' },
+      { ...fallbackModelBase, name: 'Qwen3.5-122B-A10B-stage3-16k-ckpt212', display_name: 'G9-V-Med', recommended_max_tokens: 4096, recommended_max_tokens_think: 4096 },
     ];
     setAvailableModels(fallbackModels);
     const firstModel = fallbackModels.find((m) => m.name === 'Qwen3.5-122B-A10B-stage3-16k-ckpt212') || fallbackModels[0];
@@ -1867,7 +1883,7 @@ const App = () => {
                 <SidebarMark />
               </div>
               <div style={styles.sidebarBrandText}>
-                <div style={styles.sidebarBrandTitle}>{DIALOGUE_SYSTEM_NAME}</div>
+                <div style={styles.sidebarBrandTitle}>九格医学对话助手</div>
                 <div style={styles.sidebarBrandSub}>{DIALOGUE_SYSTEM_TAGLINE}</div>
               </div>
             </div>
@@ -1940,10 +1956,10 @@ const App = () => {
             ...(!sidebarOpen ? styles.gallery3dBtnCollapsed : {}),
           }}
           onClick={openMedMasApp}
-          title="多源输入辅助诊疗助手（/med-mas/）"
+          title="重症辅助诊疗助手（/med-mas/）"
         >
           <CompassOutlined style={{ color: 'var(--accent-teal)' }} />
-          {sidebarOpen && <span style={{ fontWeight: 500 }}>多源输入辅助诊疗助手</span>}
+          {sidebarOpen && <span style={{ fontWeight: 500 }}>重症辅助诊疗助手</span>}
         </button>
 
         {ENABLE_ANTAFU_COMPARE && sidebarOpen && (
@@ -2497,7 +2513,7 @@ const App = () => {
                     case 'report': return '描述症状或直接上传影像/报告截图，进行结构化解读';
                     case 'drug': return '上传药盒/说明书照片，识别药品并查看用药要点';
                     case 'deep_search': return '提问，将检索战创伤教材证据并回指来源';
-                    default: return '问一问九格多模态医学助手';
+                    default: return '问一问九格医学辅助对话助手';
                   }
                 })()}
                 autoSize={{ minRows: 1, maxRows: 8 }}

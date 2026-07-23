@@ -1,8 +1,8 @@
 import React from 'react';
 
 /**
- * 侧栏小标：与 dialogue `logo.png` 同形，
- * 着成 var(--accent)（与工作入口 Compass 同色；暖诊下即为橙红）。
+ * 侧栏小标：`logo.png` 同形，着成 var(--accent)，随主题变化。
+ * dialogue / med-trauma / med-mas 共用同一实现。
  */
 export default function SidebarMark({ style, alt = '九格' }) {
   const src = `${import.meta.env.BASE_URL}logo.png`;
@@ -16,7 +16,6 @@ export default function SidebarMark({ style, alt = '九格' }) {
         width: '100%',
         height: '100%',
         borderRadius: 10,
-        /* 与工作入口 Compass 同色：var(--accent)；暖诊下为橙红 */
         background: 'var(--accent)',
         WebkitMaskImage: mask,
         maskImage: mask,

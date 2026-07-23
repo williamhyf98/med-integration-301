@@ -38,7 +38,8 @@ const S = {
   sidebarMobileOpen: { transform: 'translateX(0)' },
   sidebarTop: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-    padding: '14px 12px', borderBottom: `1px solid ${LINE}`, minHeight: 64,
+    padding: '14px 12px', borderBottom: `1px solid ${LINE}`,
+    height: 64, minHeight: 64, boxSizing: 'border-box', flexShrink: 0,
   },
   sidebarBrand: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 },
   sidebarLogo: {
@@ -51,13 +52,19 @@ const S = {
   logoFrameBtnSm: {
     width: '100%', height: '100%', borderRadius: 10, margin: 0,
   },
-  sidebarBrandText: { minWidth: 0 },
-  sidebarBrandTitle: { fontSize: 14, fontWeight: 800, color: 'var(--t10)', letterSpacing: 0.3, lineHeight: 1.2 },
-  sidebarBrandSub: { fontSize: 11, color: INK_SOFT, marginTop: 2, lineHeight: 1.3 },
+  sidebarBrandText: { minWidth: 0, overflow: 'hidden' },
+  sidebarBrandTitle: {
+    fontSize: 14, fontWeight: 800, color: 'var(--t10)', letterSpacing: 0.3, lineHeight: 1.2,
+    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+  },
+  sidebarBrandSub: {
+    fontSize: 11, color: INK_SOFT, marginTop: 2, lineHeight: 1.3,
+    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+  },
   sidebarToggle: {
     width: 30, height: 30, borderRadius: 8, border: `1px solid ${LINE}`, background: 'var(--t11)',
     color: 'var(--t22)', cursor: 'pointer', fontSize: 16, lineHeight: 1, flexShrink: 0,
-    display: 'grid', placeItems: 'center',
+    display: 'grid', placeItems: 'center', padding: 0,
   },
   /** 与 dialogue `styles.gallery3dBtn` 对齐 */
   workEntryBtn: {

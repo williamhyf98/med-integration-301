@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 一键启动 med-integration-301 全栈：
-#   dialogue (:5173/:8000) + med-trauma (:5180/:8080) + med-mas (:5175/:8081) + gateway (:80 或 :3080)
+#   dialogue (:5140/:8010) + med-trauma (:5141/:8011) + med-mas (:5142/:8012) + gateway (:80 或 :3080)
 #
 # 用法：
 #   bash start-all.sh
@@ -44,12 +44,12 @@ START_MED_TRAUMA=1 START_MED_MAS=1 bash "$SCRIPT_DIR/start.sh"
 echo ""
 echo "等待端口就绪…"
 ok=0
-wait_port 8000 "dialogue-be" 45 && ok=$((ok + 1)) || true
-wait_port 5173 "dialogue-fe" 45 && ok=$((ok + 1)) || true
-wait_port 8080 "trauma-be" 45 && ok=$((ok + 1)) || true
-wait_port 5180 "trauma-fe" 45 && ok=$((ok + 1)) || true
-wait_port 8081 "med-mas-be" 45 && ok=$((ok + 1)) || true
-wait_port 5175 "med-mas-fe" 45 && ok=$((ok + 1)) || true
+wait_port 8010 "dialogue-be" 45 && ok=$((ok + 1)) || true
+wait_port 5140 "dialogue-fe" 45 && ok=$((ok + 1)) || true
+wait_port 8011 "trauma-be" 45 && ok=$((ok + 1)) || true
+wait_port 5141 "trauma-fe" 45 && ok=$((ok + 1)) || true
+wait_port 8012 "med-mas-be" 45 && ok=$((ok + 1)) || true
+wait_port 5142 "med-mas-fe" 45 && ok=$((ok + 1)) || true
 echo "  子系统就绪 ${ok}/6"
 
 # 2) 统一网关
@@ -164,9 +164,9 @@ echo "  http://${HOST_HINT}:${GW_PORT}/med-trauma/"
 echo "  http://${HOST_HINT}:${GW_PORT}/med-mas/"
 echo ""
 echo "直连端口："
-echo "  dialogue  FE :5173  BE :8000"
-echo "  trauma    FE :5180  BE :8080"
-echo "  med-mas   FE :5175  BE :8081"
+echo "  dialogue  FE :5140  BE :8010"
+echo "  trauma    FE :5141  BE :8011"
+echo "  med-mas   FE :5142  BE :8012"
 echo "  gateway       :${GW_PORT}"
 echo ""
 echo "停止全栈： bash ${REPO_ROOT}/stop-all.sh"

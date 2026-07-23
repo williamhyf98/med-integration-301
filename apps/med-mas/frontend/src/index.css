@@ -1,15 +1,25 @@
-/* src/index.css */
+/* src/index.css — 与 med-trauma 对齐：全局 border-box，避免侧栏品牌区高度被 padding 撑开 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+}
+
 body {
   margin: 0;
   padding: 0;
-  /* 这一行非常关键，防止 flex 布局坍塌 */
-  width: 100vw; 
+  width: 100vw;
   height: 100vh;
-}
-
-#root {
-  width: 100%;
-  height: 100%;
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Inter', system-ui, sans-serif;
 }
 
 /* 左侧历史对话区域：始终显示纵向滚动条，且宽度可见 */

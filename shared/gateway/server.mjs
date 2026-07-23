@@ -4,12 +4,12 @@
  *
  * Routes:
  *   /                      → 302 /dialogue/
- *   /dialogue/             → Vite :5173
- *   /med-trauma/           → Vite :5180
- *   /med-mas/              → Vite :5175
- *   /api/dialogue/*        → :8000 (strip /api/dialogue)
- *   /api/med-trauma/*      → :8080 (strip /api/med-trauma)
- *   /api/med-mas/*         → :8081 (/api/med-mas/X → /api/X；healthz 特例)
+ *   /dialogue/             → Vite :5140
+ *   /med-trauma/           → Vite :5141
+ *   /med-mas/              → Vite :5142
+ *   /api/dialogue/*        → :8010 (strip /api/dialogue)
+ *   /api/med-trauma/*      → :8011 (strip /api/med-trauma)
+ *   /api/med-mas/*         → :8012 (/api/med-mas/X → /api/X；healthz 特例)
  */
 import http from 'node:http';
 import path from 'node:path';
@@ -19,12 +19,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
 const PORT = Number(process.env.GATEWAY_PORT || 80);
-const DIALOGUE_FE = process.env.DIALOGUE_FE || '127.0.0.1:5173';
-const DIALOGUE_BE = process.env.DIALOGUE_BE || '127.0.0.1:8000';
-const TRAUMA_FE = process.env.TRAUMA_FE || '127.0.0.1:5180';
-const TRAUMA_BE = process.env.TRAUMA_BE || '127.0.0.1:8080';
-const MED_MAS_FE = process.env.MED_MAS_FE || '127.0.0.1:5175';
-const MED_MAS_BE = process.env.MED_MAS_BE || '127.0.0.1:8081';
+const DIALOGUE_FE = process.env.DIALOGUE_FE || '127.0.0.1:5140';
+const DIALOGUE_BE = process.env.DIALOGUE_BE || '127.0.0.1:8010';
+const TRAUMA_FE = process.env.TRAUMA_FE || '127.0.0.1:5141';
+const TRAUMA_BE = process.env.TRAUMA_BE || '127.0.0.1:8011';
+const MED_MAS_FE = process.env.MED_MAS_FE || '127.0.0.1:5142';
+const MED_MAS_BE = process.env.MED_MAS_BE || '127.0.0.1:8012';
 
 function splitHostPort(hp) {
   const [hostname, port] = hp.split(':');
@@ -98,7 +98,7 @@ function handler(req, res) {
     return proxy(req, res, TRAUMA_FE, `/med-trauma${p}${u.search}`);
   }
   // Dialogue public logos referenced without base in some static spots
-  if (p === '/logo.png' || p === '/logo_g9_med.png') {
+  if (p === '/logo.png' || p === '/logo_g9_med.png' || p === '/logo_g9.png') {
     return proxy(req, res, DIALOGUE_FE, `/dialogue${p}${u.search}`);
   }
 

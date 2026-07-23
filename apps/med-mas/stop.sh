@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Stop med-mas tmux session and listeners on 8081/5175.
+# Stop med-mas tmux session and listeners on 8012/5142.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 SESSION="${MED_MAS_SESSION:-med-mas}"
-BACKEND_PORT="${MED_MAS_API_PORT:-8081}"
-FRONTEND_PORT="${MED_MAS_FRONTEND_PORT:-5175}"
+BACKEND_PORT="${MED_MAS_API_PORT:-8012}"
+FRONTEND_PORT="${MED_MAS_FRONTEND_PORT:-5142}"
 
 if tmux has-session -t "$SESSION" 2>/dev/null; then
   tmux kill-session -t "$SESSION" || true

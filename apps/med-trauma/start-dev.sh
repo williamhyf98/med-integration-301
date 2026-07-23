@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT/frontend"
 
-PORT=5180
+PORT="${MED_TRAUMA_FRONTEND_PORT:-5141}"
 export PATH="/home/huojianfan/miniconda3/bin:${PATH:-}"
 
 if ! command -v node >/dev/null 2>&1; then

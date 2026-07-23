@@ -379,9 +379,8 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
       {/* 顶部栏 */}
       <header style={S.header}>
         <div style={S.headLeft}>
-          <div style={S.logo}>⊞</div>
           <div>
-            <div style={S.sysName}>多源输入辅助诊疗智能体系统</div>
+            <div style={S.sysName}>九格重症辅助诊疗助手</div>
             <div style={S.caseName}>{caseData ? `${caseData.title}　·　${caseData.case_id}` : '未选择病例'}</div>
           </div>
         </div>

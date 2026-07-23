@@ -538,7 +538,7 @@ export default function WarTraumaDemo({ onExit }) {
     fetch(`${API_BASE}/models`, { signal: controller.signal })
       .then((r) => r.json())
       .then((d) => {
-        setModels(d.models || []);
+        setModels((d.models || []).map((m) => ({ ...m, display_name: 'G9-V-Med' })));
         setModel(pickDefaultAnalysisModel(d.models, d.default_model));
       })
       .catch(() => {});
@@ -1471,12 +1471,12 @@ export default function WarTraumaDemo({ onExit }) {
                       ...(mockMode ? { opacity: 0.55 } : {}),
                     }}
                     disabled={mockMode}
-                    title={models.find((m) => m.name === model)?.display_name || model || '分析模型'}
+                    title="G9-V-Med"
                   >
                     {models.length > 0 ? models.map((m) => (
-                      <option key={m.name} value={m.name}>{m.display_name || m.name}</option>
+                      <option key={m.name} value={m.name}>G9-V-Med</option>
                     )) : (
-                      <option value="">默认模型</option>
+                      <option value={DEFAULT_ANALYSIS_MODEL}>G9-V-Med</option>
                     )}
                   </select>
                 </div>
@@ -1525,12 +1525,12 @@ export default function WarTraumaDemo({ onExit }) {
                       ...(mockMode ? { opacity: 0.55 } : {}),
                     }}
                     disabled={mockMode}
-                    title="分析模型"
+                    title="G9-V-Med"
                   >
                     {models.length > 0 ? models.map((m) => (
-                      <option key={m.name} value={m.name}>{m.display_name || m.name}</option>
+                      <option key={m.name} value={m.name}>G9-V-Med</option>
                     )) : (
-                      <option value="">默认模型</option>
+                      <option value={DEFAULT_ANALYSIS_MODEL}>G9-V-Med</option>
                     )}
                   </select>
                 </div>
@@ -1952,7 +1952,7 @@ export default function WarTraumaDemo({ onExit }) {
                   <SidebarMark />
                 </div>
                 <div style={S.sidebarBrandText}>
-                  <div style={S.sidebarBrandTitle}>{SYSTEM_NAME}</div>
+                  <div style={S.sidebarBrandTitle}>九格创伤救治助手</div>
                   <div style={S.sidebarBrandSub}>{SYSTEM_TAGLINE}</div>
                 </div>
               </div>
@@ -1999,7 +1999,7 @@ export default function WarTraumaDemo({ onExit }) {
           <button
             type="button"
             className="dlg-nav-btn dlg-nav-btn--primary wt-hit wt-hit--nav"
-            title="打开多模态医学对话助手（/dialogue/）"
+            title="打开医学辅助对话助手（/dialogue/）"
             style={{
               ...S.workEntryBtn,
               ...(!sidebarOpen ? S.workEntryBtnCollapsed : {}),
@@ -2007,12 +2007,12 @@ export default function WarTraumaDemo({ onExit }) {
             onClick={() => { if (typeof onExit === 'function') onExit(); }}
           >
             <CompassIcon color="var(--accent)" />
-            {sidebarOpen && <span style={{ fontWeight: 500 }}>多模态医学对话助手</span>}
+            {sidebarOpen && <span style={{ fontWeight: 500 }}>医学辅助对话助手</span>}
           </button>
           <button
             type="button"
             className="dlg-nav-btn wt-hit wt-hit--nav"
-            title="多源输入辅助诊疗助手（/med-mas/）"
+            title="重症辅助诊疗助手（/med-mas/）"
             style={{
               ...S.workEntryBtn,
               ...(!sidebarOpen ? S.workEntryBtnCollapsed : {}),
@@ -2029,12 +2029,12 @@ export default function WarTraumaDemo({ onExit }) {
               const onGateway = !port || port === '80' || port === '443' || port === '3080';
               const target = onGateway
                 ? '/med-mas/'
-                : `${protocol}//${hostname}:5175/med-mas/`;
+                : `${protocol}//${hostname}:5142/med-mas/`;
               window.location.assign(target);
             }}
           >
             <CompassIcon color="var(--accent-teal)" />
-            {sidebarOpen && <span style={{ fontWeight: 500 }}>多源输入辅助诊疗助手</span>}
+            {sidebarOpen && <span style={{ fontWeight: 500 }}>重症辅助诊疗助手</span>}
           </button>
 
           <div style={{ flex: 1, minHeight: 0 }} />

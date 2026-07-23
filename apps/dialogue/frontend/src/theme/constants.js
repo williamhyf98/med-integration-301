@@ -7,5 +7,5 @@ export const THEME_OPTIONS = [
 /** Shared with med-trauma so switching theme feels continuous across apps */
 export const THEME_STORAGE_KEY = 'wt-theme:v1';
 
-export const DIALOGUE_SYSTEM_NAME = '九格多模态医学助手';
-export const DIALOGUE_SYSTEM_TAGLINE = '多模态医学智能助手';
+export const DIALOGUE_SYSTEM_NAME = '九格医学辅助对话助手';
+export const DIALOGUE_SYSTEM_TAGLINE = '医学辅助对话';

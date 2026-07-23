@@ -9,7 +9,7 @@ import { normalizeAppPath } from './warTrauma/viewRoute'
 
 normalizeAppPath()
 
-/** 返回对话助手。网关同域用 /dialogue/；直连 trauma Vite(:5180) 时改跳 dialogue Vite(:5173) */
+/** 返回对话助手。网关同域用 /dialogue/；直连 trauma Vite(:5141) 时改跳 dialogue Vite(:5140) */
 function openDialogueApp() {
   const override = (import.meta.env.VITE_DIALOGUE_APP_URL && String(import.meta.env.VITE_DIALOGUE_APP_URL).trim())
     ? String(import.meta.env.VITE_DIALOGUE_APP_URL).trim()
@@ -22,7 +22,7 @@ function openDialogueApp() {
   const onGateway = !port || port === '80' || port === '443' || port === '3080';
   const target = onGateway
     ? '/dialogue/'
-    : `${protocol}//${hostname}:5173/dialogue/`;
+    : `${protocol}//${hostname}:5140/dialogue/`;
   window.location.assign(target);
 }
 

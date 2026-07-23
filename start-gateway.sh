@@ -12,7 +12,7 @@ if [[ -z "$NODE" ]]; then
   exit 1
 fi
 
-echo "Ensure dialogue (:5173/:8000), med-trauma (:5180/:8080), med-mas (:5175/:8081) are already running."
+echo "Ensure dialogue (:5140/:8010), med-trauma (:5141/:8011), med-mas (:5142/:8012) are already running."
 
 # 默认端口：显式 GATEWAY_PORT > 非 root 用 3080 > root 用 80
 # （勿在 `if ! cmd; then code=$?` 里取退出码：bash 会把 $? 置为 0）

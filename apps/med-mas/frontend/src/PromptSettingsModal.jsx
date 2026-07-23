@@ -38,13 +38,13 @@ function renderSimpleMd(text) {
   if (!text) return null;
   const html = text
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/`([^`]+)`/g, '<code style="background:#f0f0f0;padding:1px 4px;border-radius:3px;font-size:11px">$1</code>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong style="color:#1f2937">$1</strong>')
+    .replace(/`([^`]+)`/g, '<code style="background:var(--t11);padding:1px 4px;border-radius:3px;font-size:11px;border:1px solid var(--t08);color:var(--t10)">$1</code>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong style="color:var(--brand-ink)">$1</strong>')
     .replace(/^- (.+)$/gm, '<div style="padding-left:12px">• $1</div>')
     .replace(/\n\n/g, '<div style="height:6px"></div>')
     .replace(/\n/g, '<br/>');
   // eslint-disable-next-line react/no-danger
-  return <div style={{ fontSize: 12.5, color: '#4b5563', lineHeight: 1.7 }} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div style={{ fontSize: 12.5, color: 'var(--t21)', lineHeight: 1.7 }} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 // 流程图节点
@@ -87,16 +87,16 @@ function AgentFlowMap({ highlightNode }) {
 }
 
 const FS = {
-  wrap: { padding: 14, background: '#fafbfd', borderLeft: '1px solid #e5e7eb', overflowY: 'auto' },
-  header: { fontSize: 12, fontWeight: 700, color: '#6b7280', marginBottom: 12, textAlign: 'center' },
+  wrap: { padding: 14, background: 'var(--t11)', borderLeft: '1px solid var(--t08)', overflowY: 'auto' },
+  header: { fontSize: 12, fontWeight: 700, color: 'var(--t01)', marginBottom: 12, textAlign: 'center' },
   chain: { display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 4 },
-  node: { padding: '10px 12px', borderRadius: 8, background: '#fff', border: '1px solid #e5e7eb', textAlign: 'center' },
-  nodeActive: { background: 'linear-gradient(135deg,#722ed1,#1677ff)', color: '#fff', border: '1px solid #1677ff', boxShadow: '0 4px 12px rgba(22,119,255,0.35)', transform: 'scale(1.04)' },
+  node: { padding: '10px 12px', borderRadius: 8, background: 'var(--t-card)', border: '1px solid var(--t08)', textAlign: 'center', color: 'var(--t07)' },
+  nodeActive: { background: 'var(--violet-grad)', color: 'var(--on-accent)', border: '1px solid var(--brand)', boxShadow: 'var(--fx-hover-glow)', transform: 'scale(1.04)' },
   nodeLabel: { fontSize: 13, fontWeight: 700 },
   nodeSub: { fontSize: 10.5, opacity: 0.85, marginTop: 2 },
   nodeBadge: { fontSize: 10, marginTop: 4, background: 'rgba(255,255,255,0.25)', padding: '1px 6px', borderRadius: 4, display: 'inline-block' },
-  arrow: { textAlign: 'center', color: '#bfbfbf', fontSize: 14, lineHeight: 1 },
-  hint: { marginTop: 14, fontSize: 11, color: '#8c8c8c', lineHeight: 1.6, padding: '8px 10px', background: '#fff', borderRadius: 6, border: '1px dashed #e5e7eb' },
+  arrow: { textAlign: 'center', color: 'var(--t04)', fontSize: 14, lineHeight: 1 },
+  hint: { marginTop: 14, fontSize: 11, color: 'var(--t01)', lineHeight: 1.6, padding: '8px 10px', background: 'var(--t-card)', borderRadius: 6, border: '1px dashed var(--t08)' },
 };
 
 /**
@@ -386,39 +386,39 @@ export default function PromptSettingsModal({ apiBase = '/api', onClose }) {
 
 const S = {
   mask: { position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 24 },
-  modal: { width: 'min(1400px, 98vw)', height: 'min(820px, 94vh)', background: '#fff', borderRadius: 14, boxShadow: '0 20px 60px rgba(0,0,0,0.35)', display: 'flex', flexDirection: 'column', overflow: 'hidden' },
-  head: { padding: '14px 20px 12px', borderBottom: '1px solid #e5e7eb', position: 'relative' },
-  title: { fontSize: 16, fontWeight: 700, color: '#1f2937' },
-  subTitle: { fontSize: 12, color: '#6b7280', marginTop: 4, lineHeight: 1.5 },
-  close: { position: 'absolute', top: 12, right: 14, background: 'none', border: 'none', fontSize: 18, color: '#9ca3af', cursor: 'pointer' },
+  modal: { width: 'min(1400px, 98vw)', height: 'min(820px, 94vh)', background: 'var(--t-card)', borderRadius: 14, boxShadow: 'var(--shadow)', display: 'flex', flexDirection: 'column', overflow: 'hidden', color: 'var(--t07)' },
+  head: { padding: '14px 20px 12px', borderBottom: '1px solid var(--t08)', position: 'relative' },
+  title: { fontSize: 16, fontWeight: 700, color: 'var(--t10)' },
+  subTitle: { fontSize: 12, color: 'var(--t01)', marginTop: 4, lineHeight: 1.5 },
+  close: { position: 'absolute', top: 12, right: 14, background: 'none', border: 'none', fontSize: 18, color: 'var(--t01)', cursor: 'pointer' },
   body: { flex: 1, display: 'flex', minHeight: 0 },
-  side: { width: 260, flexShrink: 0, borderRight: '1px solid #e5e7eb', overflowY: 'auto', padding: 10 },
-  hint: { padding: 12, fontSize: 12.5, color: '#8c8c8c' },
+  side: { width: 260, flexShrink: 0, borderRight: '1px solid var(--t08)', overflowY: 'auto', padding: 10 },
+  hint: { padding: 12, fontSize: 12.5, color: 'var(--t01)' },
   catBlock: { marginBottom: 10 },
-  catLabel: { fontSize: 11, fontWeight: 700, color: '#722ed1', textTransform: 'uppercase', letterSpacing: 0.5, padding: '4px 6px 2px' },
+  catLabel: { fontSize: 11, fontWeight: 700, color: 'var(--mas-violet)', textTransform: 'uppercase', letterSpacing: 0.5, padding: '4px 6px 2px' },
   item: { padding: '8px 10px', borderRadius: 8, cursor: 'pointer', border: '1px solid transparent', marginBottom: 4 },
-  itemActive: { background: '#e6f0ff', border: '1px solid #91caff' },
-  itemName: { fontSize: 12.5, fontWeight: 600, color: '#1f2937', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  itemActive: { background: 'var(--brand-soft)', border: '1px solid var(--brand-line)' },
+  itemName: { fontSize: 12.5, fontWeight: 600, color: 'var(--t10)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   itemMeta: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 3 },
-  badgeOverride: { fontSize: 10, fontWeight: 600, color: '#fa8c16', background: '#fff7e6', padding: '1px 6px', borderRadius: 8 },
-  badgeOverrideBig: { fontSize: 11, fontWeight: 600, color: '#fa8c16', background: '#fff7e6', padding: '2px 8px', borderRadius: 10, marginLeft: 8, verticalAlign: 'middle' },
-  itemChars: { fontSize: 10.5, color: '#8c8c8c' },
+  badgeOverride: { fontSize: 10, fontWeight: 600, color: 'var(--warn)', background: 'var(--warn-soft)', padding: '1px 6px', borderRadius: 8 },
+  badgeOverrideBig: { fontSize: 11, fontWeight: 600, color: 'var(--warn)', background: 'var(--warn-soft)', padding: '2px 8px', borderRadius: 10, marginLeft: 8, verticalAlign: 'middle' },
+  itemChars: { fontSize: 10.5, color: 'var(--t01)' },
   editor: { flex: 1, display: 'flex', flexDirection: 'column', padding: 16, minWidth: 0 },
   editHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 10 },
-  editName: { fontSize: 15, fontWeight: 700, color: '#1f2937' },
-  editDesc: { fontSize: 12, color: '#6b7280', marginTop: 3, lineHeight: 1.5, maxWidth: 640 },
+  editName: { fontSize: 15, fontWeight: 700, color: 'var(--t10)' },
+  editDesc: { fontSize: 12, color: 'var(--t01)', marginTop: 3, lineHeight: 1.5, maxWidth: 640 },
   editIdRow: { marginTop: 4 },
-  editIdCode: { fontSize: 10.5, color: '#8c8c8c', background: '#f5f5f5', padding: '2px 6px', borderRadius: 4, fontFamily: 'ui-monospace,monospace' },
-  descBox: { padding: '10px 12px', background: '#f0f7ff', border: '1px solid #d0e6ff', borderRadius: 8, marginBottom: 10 },
+  editIdCode: { fontSize: 10.5, color: 'var(--t01)', background: 'var(--t11)', padding: '2px 6px', borderRadius: 4, fontFamily: 'ui-monospace,monospace' },
+  descBox: { padding: '10px 12px', background: 'var(--brand-soft)', border: '1px solid var(--brand-line)', borderRadius: 8, marginBottom: 10 },
   flowAside: { width: 260, flexShrink: 0 },
   editActions: { display: 'flex', gap: 8, flexShrink: 0 },
   btn: { fontSize: 12.5, padding: '6px 14px', borderRadius: 7, cursor: 'pointer', border: 'none', fontWeight: 600 },
-  btnGhost: { background: '#fff', color: '#374151', border: '1px solid #d9d9d9' },
-  btnPrimary: { background: '#1677ff', color: '#fff' },
-  msgOK: { padding: '6px 10px', fontSize: 12, background: '#f6ffed', border: '1px solid #b7eb8f', color: '#389e0d', borderRadius: 6, marginBottom: 6 },
-  msgErr: { padding: '6px 10px', fontSize: 12, background: '#fff1f0', border: '1px solid #ffa39e', color: '#cf1322', borderRadius: 6, marginBottom: 6 },
-  textarea: { flex: 1, minHeight: 260, width: '100%', boxSizing: 'border-box', padding: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12.5, lineHeight: 1.6, border: '1px solid #d9d9d9', borderRadius: 8, resize: 'vertical', background: '#fafbfd', color: '#1f2937' },
-  details: { marginTop: 10, borderTop: '1px solid #f0f0f0', paddingTop: 8 },
-  summary: { fontSize: 12, cursor: 'pointer', color: '#6b7280', padding: '4px 0' },
-  defaultPre: { maxHeight: 180, overflow: 'auto', margin: '8px 0 0', padding: 10, background: '#f5f7fa', borderRadius: 6, fontSize: 11.5, whiteSpace: 'pre-wrap', lineHeight: 1.55, color: '#4b5563' },
+  btnGhost: { background: 'var(--t-card)', color: 'var(--t21)', border: '1px solid var(--t08)' },
+  btnPrimary: { background: 'var(--brand)', color: 'var(--on-accent)' },
+  msgOK: { padding: '6px 10px', fontSize: 12, background: 'var(--ok-soft)', border: '1px solid var(--ok)', color: 'var(--ok)', borderRadius: 6, marginBottom: 6 },
+  msgErr: { padding: '6px 10px', fontSize: 12, background: 'var(--danger-soft)', border: '1px solid var(--danger)', color: 'var(--danger)', borderRadius: 6, marginBottom: 6 },
+  textarea: { flex: 1, minHeight: 260, width: '100%', boxSizing: 'border-box', padding: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12.5, lineHeight: 1.6, border: '1px solid var(--t08)', borderRadius: 8, resize: 'vertical', background: 'var(--t11)', color: 'var(--t07)' },
+  details: { marginTop: 10, borderTop: '1px solid var(--t08)', paddingTop: 8 },
+  summary: { fontSize: 12, cursor: 'pointer', color: 'var(--t01)', padding: '4px 0' },
+  defaultPre: { maxHeight: 180, overflow: 'auto', margin: '8px 0 0', padding: 10, background: 'var(--t11)', borderRadius: 6, fontSize: 11.5, whiteSpace: 'pre-wrap', lineHeight: 1.55, color: 'var(--t21)' },
 };

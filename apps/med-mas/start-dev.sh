@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT/frontend"
 
-PORT="${MED_MAS_FRONTEND_PORT:-5175}"
+PORT="${MED_MAS_FRONTEND_PORT:-5142}"
 
 # Prefer node22 if present (med-mas standalone often needs Node 18+)
 if [[ -x /home/huojianfan/.local/node22/bin/node ]]; then

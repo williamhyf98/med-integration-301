@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start med-mas frontend (:5175) + backend (:8081) in tmux session med-mas.
+# Start med-mas frontend (:5142) + backend (:8012) in tmux session med-mas.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
