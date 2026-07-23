@@ -6,40 +6,25 @@
  *   /                      → 302 /dialogue/
  *   /dialogue/             → Vite :5173
  *   /med-trauma/           → Vite :5180
- *   /med-mas/              → apps/med-mas/frontend static
- *   /api/dialogue/*        → :8000 (strip prefix)
- *   /api/med-trauma/*      → :8080 (strip prefix)
- *   /api/med-mas/*         → 503 JSON stub
+ *   /med-mas/              → Vite :5175
+ *   /api/dialogue/*        → :8000 (strip /api/dialogue)
+ *   /api/med-trauma/*      → :8080 (strip /api/med-trauma)
+ *   /api/med-mas/*         → :8081 (/api/med-mas/X → /api/X；healthz 特例)
  */
 import http from 'node:http';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const MED_MAS_ROOT = path.join(REPO_ROOT, 'apps/med-mas/frontend');
 
 const PORT = Number(process.env.GATEWAY_PORT || 80);
 const DIALOGUE_FE = process.env.DIALOGUE_FE || '127.0.0.1:5173';
 const DIALOGUE_BE = process.env.DIALOGUE_BE || '127.0.0.1:8000';
 const TRAUMA_FE = process.env.TRAUMA_FE || '127.0.0.1:5180';
 const TRAUMA_BE = process.env.TRAUMA_BE || '127.0.0.1:8080';
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.map': 'application/json',
-};
+const MED_MAS_FE = process.env.MED_MAS_FE || '127.0.0.1:5175';
+const MED_MAS_BE = process.env.MED_MAS_BE || '127.0.0.1:8081';
 
 function splitHostPort(hp) {
   const [hostname, port] = hp.split(':');
@@ -71,39 +56,18 @@ function proxy(req, res, target, rewritePath) {
   req.pipe(preq);
 }
 
-function safeJoin(root, urlPath) {
-  const decoded = decodeURIComponent(urlPath.split('?')[0]);
-  const rel = decoded.replace(/^\/+/, '');
-  const full = path.normalize(path.join(root, rel));
-  if (!full.startsWith(root)) return null;
-  return full;
-}
-
-function serveStatic(req, res, root, urlPath, fallback = 'index.html') {
-  let filePath = safeJoin(root, urlPath === '/' || urlPath === '' ? fallback : urlPath);
-  if (!filePath) {
-    res.writeHead(403);
-    return res.end('Forbidden');
-  }
-  if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
-    filePath = path.join(filePath, 'index.html');
-  }
-  if (!fs.existsSync(filePath)) {
-    const fb = path.join(root, fallback);
-    if (fs.existsSync(fb)) filePath = fb;
-    else {
-      res.writeHead(404);
-      return res.end('Not Found');
-    }
-  }
-  const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
-  fs.createReadStream(filePath).pipe(res);
-}
-
 function redirect(res, location, status = 302) {
   res.writeHead(status, { Location: location });
   res.end();
+}
+
+/** /api/med-mas/diagnosis/... → /api/diagnosis/... ；/api/med-mas/healthz → /healthz */
+function rewriteMedMasApi(pathname, search) {
+  const rest = pathname.slice('/api/med-mas'.length) || '/';
+  if (rest === '/healthz' || rest.startsWith('/healthz/')) {
+    return `/healthz${search}`;
+  }
+  return `/api${rest}${search}`;
 }
 
 function handler(req, res) {
@@ -125,9 +89,8 @@ function handler(req, res) {
   if (p === '/api/med-trauma') {
     return proxy(req, res, TRAUMA_BE, '/' + u.search);
   }
-  if (p.startsWith('/api/med-mas')) {
-    res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-    return res.end(JSON.stringify({ ok: false, error: 'med-mas backend not deployed yet' }));
+  if (p.startsWith('/api/med-mas/') || p === '/api/med-mas') {
+    return proxy(req, res, MED_MAS_BE, rewriteMedMasApi(p, u.search));
   }
 
   // Absolute public assets used by trauma mock/eval data (rewritten under Vite base)
@@ -146,8 +109,7 @@ function handler(req, res) {
     return proxy(req, res, TRAUMA_FE, p + u.search);
   }
   if (p.startsWith('/med-mas')) {
-    const rel = p.slice('/med-mas'.length) || '/';
-    return serveStatic(req, res, MED_MAS_ROOT, rel);
+    return proxy(req, res, MED_MAS_FE, p + u.search);
   }
 
   // Default entry: dialogue assistant
@@ -164,9 +126,10 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  /             → 302 /dialogue/`);
   console.log(`  /dialogue/     → ${DIALOGUE_FE}`);
   console.log(`  /med-trauma/   → ${TRAUMA_FE}`);
-  console.log(`  /med-mas/      → static apps/med-mas/frontend`);
+  console.log(`  /med-mas/      → ${MED_MAS_FE}`);
   console.log(`  /api/dialogue/ → ${DIALOGUE_BE}`);
   console.log(`  /api/med-trauma/ → ${TRAUMA_BE}`);
+  console.log(`  /api/med-mas/  → ${MED_MAS_BE}`);
 });
 server.on('error', (err) => {
   if (err && err.code === 'EACCES') {

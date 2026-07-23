@@ -1,0 +1,92 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Distribution / packaging
+.Python
+build/
+dist/
+*.egg-info/
+*.egg
+pip-wheel-metadata/
+
+# Virtualenv / conda envs
+.venv/
+venv/
+env/
+ENV/
+
+# IDE / editor
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs / runtime
+logs/
+run/
+*.log
+*.pid
+
+# Local secrets & overrides
+.env
+.env.*
+!.env.example
+
+# Test artifacts
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+out/
+
+# Data (patient data must not be committed)
+#data/**/*.dcm
+#data/**/*.xml
+#data/**/*.pdf
+#data/**/*.jpg
+#data/**/*.png
+
+# Derived assets（DICOM/ECG 转换产出的 PNG/MP4/manifest.json）:
+# 由 backend.parsers.dicom_parser.convert_bundle 与
+# backend.parsers.ecg_parser.render_ecg_bundle 自动生成，
+# 服务器端可按需再生成，禁止入库
+data/derived/
+
+# 前端上传落盘目录：内含病例原始文件；每台机器状态不一样
+data/uploads/
+
+# SQLite 数据库（本地/服务器状态各异，不入库）
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/_bench*/
+data/demodata/
+data/FA001/
+data/prompts_overrides.json
+data/110000
+
+# 外部依赖（可选，若集成 FeatureDB 请手动 clone 到本地）
+FeatureDB处理ECG信号/
+
+# 前端组长 React 项目本地副本
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/*.log
+
+# Compiled parsers cache
+*.c
+
+# ����֪ͨ/�ĵ������زο�������⣩
+*.docx
+*.doc

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stop dialogue demo tmux session and leftover managed vLLM workers.
 # Also stops med-trauma by default (SKIP_MED_TRAUMA_STOP=1 to leave it).
+# Also stops med-mas by default (SKIP_MED_MAS_STOP=1 to leave it).
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -36,4 +37,8 @@ if [[ "${SKIP_MED_TRAUMA_STOP:-0}" != "1" ]]; then
   bash "$SCRIPT_DIR/stop-med-trauma.sh" || true
 fi
 
-echo "Stop done. Check: ss -tln | grep -E ':5173|:8000|:5180|:8080|:81'"
+if [[ "${SKIP_MED_MAS_STOP:-0}" != "1" ]]; then
+  bash "$SCRIPT_DIR/stop-med-mas.sh" || true
+fi
+
+echo "Stop done. Check: ss -tln | grep -E ':5173|:8000|:5180|:8080|:5175|:8081|:81'"

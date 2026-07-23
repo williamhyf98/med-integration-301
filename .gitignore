@@ -66,3 +66,4 @@ exported_images/
 demo_test_cases.jsonl
 
 .cursor/
+run/

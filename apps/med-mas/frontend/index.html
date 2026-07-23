@@ -1,26 +1,19 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>重症辅助 · 即将上线</title>
-  <style>
-    body {
-      margin: 0; min-height: 100vh; display: grid; place-items: center;
-      font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-      background: #0f1419; color: #e8eef5;
-    }
-    .box { text-align: center; padding: 32px; }
-    a { color: #3d8bfd; }
-    h1 { font-size: 22px; margin: 0 0 10px; }
-    p { color: #8b9bb0; margin: 0 0 18px; }
-  </style>
-</head>
-<body>
-  <div class="box">
-    <h1>重症辅助（med-mas）</h1>
-    <p>占位页面。后端 /api/med-mas 尚未部署。</p>
-    <p><a href="/">返回门户</a></p>
-  </div>
-</body>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/logo_g9.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 禁止浏览器缓存 index.html：内部 asset 是 hash 命名的（长期缓存 OK），
+         但 index.html 每次 build 都可能引用新 hash，缓存 index.html 会导致
+         用户加载到旧 JS。加 meta + 依赖 StaticFiles 默认的 ETag 双保险。 -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>med-mas · 多源输入辅助诊疗智能体系统</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>

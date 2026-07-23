@@ -1,0 +1,10 @@
+# 保留 shell 脚本的可执行权限（Windows 拉下后 git 会自动移除 chmod +x，
+# 这里显式声明以便所有客户端都尊重执行位）。
+scripts/*.sh          text eol=lf
+* text=auto eol=lf
+
+# 二进制不做换行转换
+*.dcm                 binary
+*.pdf                 binary
+*.jpg                 binary
+*.png                 binary

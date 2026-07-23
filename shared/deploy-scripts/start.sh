@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Start dialogue frontend + backend; default = remote 122B (no local GPU model load).
 # Optional: START_MED_TRAUMA=1 also starts apps/med-trauma.
+# Optional: START_MED_MAS=1 also starts apps/med-mas.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -21,6 +22,12 @@ if [[ "${START_MED_TRAUMA:-0}" == "1" ]]; then
   bash "$SCRIPT_DIR/start-med-trauma.sh"
 fi
 
+if [[ "${START_MED_MAS:-0}" == "1" ]]; then
+  echo ""
+  echo "START_MED_MAS=1 → starting apps/med-mas…"
+  bash "$SCRIPT_DIR/start-med-mas.sh"
+fi
+
 echo ""
 echo "Started from: $REPO_ROOT"
 echo "  App: apps/dialogue"
@@ -31,4 +38,8 @@ echo "  tmux:     tmux attach -t med-display-backend"
 if [[ "${START_MED_TRAUMA:-0}" == "1" ]]; then
   echo "  Med-trauma FE: http://127.0.0.1:5180/med-trauma/"
   echo "  Med-trauma BE: http://127.0.0.1:8080/docs"
+fi
+if [[ "${START_MED_MAS:-0}" == "1" ]]; then
+  echo "  Med-mas FE: http://127.0.0.1:5175/med-mas/"
+  echo "  Med-mas BE: http://127.0.0.1:8081/docs"
 fi

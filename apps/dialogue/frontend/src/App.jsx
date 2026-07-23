@@ -13,7 +13,6 @@ import { v4 as uuidv4 } from 'uuid';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import TableDigitizer from './TableDigitizer.jsx';
-import DiagnosisWorkspace from './DiagnosisWorkspace.jsx';
 import Gallery3D, { SliceViewer } from './Gallery3D.jsx';
 import { Slideshow3D, Picker3D } from './MedSlideshow.jsx';
 import useThemePreference from './hooks/useThemePreference';
@@ -27,6 +26,7 @@ import {
 // remarkBreaks 已移除：模型输出使用规范 Markdown 列表语法，remarkBreaks 会在列表项间
 // 插入多余 <br>，破坏列表结构。仅保留 remarkGfm 即可正确渲染。
 // 旧内嵌 WarTraumaDemo.jsx 已弃用入口；战创伤演示改为跳转独立 apps/med-trauma（/med-trauma/）
+// DiagnosisWorkspace 已迁至 apps/med-mas；侧栏「多源输入」→ openMedMasApp()
 
 const { Header, Sider, Content } = Layout;
 
@@ -61,6 +61,24 @@ function openWarTraumaApp() {
   const target = onGateway
     ? '/med-trauma/'
     : `${protocol}//${hostname}:5180/med-trauma/`;
+  window.location.assign(target);
+}
+
+/** 多源输入辅助诊疗（med-mas）。网关同域 /med-mas/；直连 dialogue 时跳 :5175 */
+const MED_MAS_APP_URL = (import.meta.env.VITE_MED_MAS_APP_URL && String(import.meta.env.VITE_MED_MAS_APP_URL).trim())
+  ? String(import.meta.env.VITE_MED_MAS_APP_URL).trim()
+  : '';
+
+function openMedMasApp() {
+  if (MED_MAS_APP_URL) {
+    window.location.assign(MED_MAS_APP_URL);
+    return;
+  }
+  const { protocol, hostname, port } = window.location;
+  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const target = onGateway
+    ? '/med-mas/'
+    : `${protocol}//${hostname}:5175/med-mas/`;
   window.location.assign(target);
 }
 
@@ -985,7 +1003,7 @@ const App = () => {
   const [showTableWorkspace, setShowTableWorkspace] = useState(false); // 表格电子化工作台
   const [tableInitialDocId, setTableInitialDocId] = useState(null); // 深链 ?view=sheets&doc=xxx
   const [showGallery3D, setShowGallery3D] = useState(false); // 3D 影像画廊
-  const [showDiagnosis, setShowDiagnosis] = useState(false); // 多源输入辅助诊疗智能体
+  // 多源输入 → openMedMasApp() 跳转 apps/med-mas（不再内嵌）
   const [batch3d, setBatch3d] = useState([]); // 本轮对话的 3D 影像批次（聊天顶部幻灯片）
   const [show3dPicker, setShow3dPicker] = useState(false); // 3D 影像选择器
   const [viewer3dCase, setViewer3dCase] = useState(null); // 点击幻灯片卡片放大的病例
@@ -1029,7 +1047,8 @@ const App = () => {
         return;
       }
       if (sp.get('view') === 'diagnosis') {
-        setShowDiagnosis(true);
+        openMedMasApp();
+        return;
       }
     } catch (_) {}
   }, []);
@@ -1920,11 +1939,11 @@ const App = () => {
             ...styles.gallery3dBtn,
             ...(!sidebarOpen ? styles.gallery3dBtnCollapsed : {}),
           }}
-          onClick={() => setShowDiagnosis(true)}
-          title="多源输出辅助诊疗助手"
+          onClick={openMedMasApp}
+          title="多源输入辅助诊疗助手（/med-mas/）"
         >
           <CompassOutlined style={{ color: 'var(--accent-teal)' }} />
-          {sidebarOpen && <span style={{ fontWeight: 500 }}>多源输出辅助诊疗助手</span>}
+          {sidebarOpen && <span style={{ fontWeight: 500 }}>多源输入辅助诊疗助手</span>}
         </button>
 
         {ENABLE_ANTAFU_COMPARE && sidebarOpen && (
@@ -2726,18 +2745,6 @@ const App = () => {
     </Layout>
     </div>
   );
-
-  if (showDiagnosis) {
-    return (
-      <div className="wt-root dlg-page" data-theme={theme}>
-        <DiagnosisWorkspace
-          models={availableModels}
-          defaultModel={selectedModel}
-          onExit={() => setShowDiagnosis(false)}
-        />
-      </div>
-    );
-  }
 
   if (showGallery3D) {
     return (

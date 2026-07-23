@@ -2012,15 +2012,29 @@ export default function WarTraumaDemo({ onExit }) {
           <button
             type="button"
             className="dlg-nav-btn wt-hit wt-hit--nav"
-            title="多源输出辅助诊疗助手（跳转地址待定）"
+            title="多源输入辅助诊疗助手（/med-mas/）"
             style={{
               ...S.workEntryBtn,
               ...(!sidebarOpen ? S.workEntryBtnCollapsed : {}),
             }}
-            onClick={() => {}}
+            onClick={() => {
+              const override = (import.meta.env.VITE_MED_MAS_APP_URL && String(import.meta.env.VITE_MED_MAS_APP_URL).trim())
+                ? String(import.meta.env.VITE_MED_MAS_APP_URL).trim()
+                : '';
+              if (override) {
+                window.location.assign(override);
+                return;
+              }
+              const { protocol, hostname, port } = window.location;
+              const onGateway = !port || port === '80' || port === '443' || port === '3080';
+              const target = onGateway
+                ? '/med-mas/'
+                : `${protocol}//${hostname}:5175/med-mas/`;
+              window.location.assign(target);
+            }}
           >
             <CompassIcon color="var(--accent-teal)" />
-            {sidebarOpen && <span style={{ fontWeight: 500 }}>多源输出辅助诊疗助手</span>}
+            {sidebarOpen && <span style={{ fontWeight: 500 }}>多源输入辅助诊疗助手</span>}
           </button>
 
           <div style={{ flex: 1, minHeight: 0 }} />
