@@ -1,113 +1,188 @@
 # med-integration-301
 
-医学多模态集成仓（301）。已落地 **dialogue** 对话助手、旁路 **med-trauma** 战创伤演示，以及旁路 **med-mas** 多源输入辅助诊疗；`zcs` 仍为占位。Docker compose 中 med-mas 仅预留接口。
+医学多模态**集成仓**：同一仓库内并列运行多个前端/后端，经统一网关按路径对外提供服务。
+
+| 子系统 | 目录 | 说明 |
+|--------|------|------|
+| **dialogue** | `apps/dialogue` | 对话助手（默认入口） |
+| **med-trauma** | `apps/med-trauma` | 战创伤救治研判演示（旁路） |
+| **med-mas** | `apps/med-mas` | 多源输入辅助诊疗（旁路） |
+
+侧栏在子系统之间**同域跳转**，不把 trauma / mas 合并进 dialogue 的 React 树。
+
+---
+
+## 快速开始
+
+### 一键全栈（推荐）
+
+```bash
+cd /path/to/med-integration-301
+bash start-all.sh
+# 停止
+bash stop-all.sh
+```
+
+会依次拉起 dialogue + med-trauma + med-mas + 统一网关。
+
+| 选项 | 说明 |
+|------|------|
+| `GATEWAY_PORT=3080 bash start-all.sh` | 指定网关端口（无 root 绑 80 时常用） |
+| `SKIP_GATEWAY=1 bash start-all.sh` | 只起子系统，不起网关 |
+
+统一入口（网关端口为 `<gw>`，默认尝试 `80`，无权限回落 `3080`）：
+
+- 对话：`http://<host>:<gw>/dialogue/`
+- 战创伤：`http://<host>:<gw>/med-trauma/`
+- 多源输入：`http://<host>:<gw>/med-mas/`
+
+### 只起单个子系统
+
+```bash
+bash start.sh                  # dialogue（前端 :5140 / 后端 :8010）
+bash start-med-trauma.sh       # med-trauma（:5141 / :8011）
+bash start-med-mas.sh          # med-mas（:5142 / :8012）
+
+# dialogue 启动时顺带拉起旁路应用
+START_MED_TRAUMA=1 bash start.sh
+START_MED_MAS=1 bash start.sh
+```
+
+```bash
+bash stop.sh                   # 默认停 dialogue + med-trauma + med-mas
+bash stop-med-trauma.sh
+bash stop-med-mas.sh
+SKIP_MED_TRAUMA_STOP=1 bash stop.sh
+SKIP_MED_MAS_STOP=1 bash stop.sh
+```
+
+### 统一网关（单独启动）
+
+子系统先起来后：
+
+```bash
+bash start-gateway.sh
+# 或系统 Nginx：
+# sudo nginx -c "$PWD/deploy/nginx/med-integration-301.conf"
+```
+
+---
+
+## 端口与路由
+
+进程默认只监听本机；对外由网关转发。
+
+| 服务 | 前端 | 后端 API |
+|------|------|----------|
+| dialogue | `:5140` → `/dialogue/` | `:8010` → `/api/dialogue/` |
+| med-trauma | `:5141` → `/med-trauma/` | `:8011` → `/api/med-trauma/` |
+| med-mas | `:5142` → `/med-mas/` | `:8012` → `/api/med-mas/` |
+
+```text
+/                 → 302 → /dialogue/
+/dialogue/        → 对话前端
+/med-trauma/      → 战创伤前端
+/med-mas/         → 多源输入前端
+/api/dialogue/*   → dialogue 后端
+/api/med-trauma/* → trauma 后端
+/api/med-mas/*    → med-mas 后端（rewrite：/api/med-mas/X → /api/X；healthz 特例）
+```
+
+直连子系统（不经网关）时，前端 base 仍带路径前缀，例如：
+
+- `http://<host>:5140/dialogue/`
+- `http://<host>:5141/med-trauma/`
+- `http://<host>:5142/med-mas/`
+
+---
 
 ## 项目结构
 
 ```text
 med-integration-301/
-├── README.md
-├── start.sh / stop.sh                 # dialogue 启停（可选 START_MED_TRAUMA / START_MED_MAS）
+├── README.md / AGENTS.md
+├── start-all.sh / stop-all.sh          # 根目录：薄封装入口（推荐日常使用）
+├── start.sh / stop.sh
 ├── start-med-trauma.sh / stop-med-trauma.sh
 ├── start-med-mas.sh / stop-med-mas.sh
-├── start-gateway.sh                   # 统一入口网关（Node :80 / :3080）
-├── docker/                            # compose；med-mas 为预留 upstream
+├── start-gateway.sh
+├── shared/
+│   ├── deploy-scripts/                 # 启停脚本的真实实现
+│   ├── gateway/                        # Node 统一网关
+│   └── ui-theme/
 ├── apps/
-│   ├── dialogue/                      # 对话助手 :5140 / :8010（默认入口）
-│   ├── med-trauma/                    # 战创伤演示 :5141 / :8011（旁路）
-│   ├── med-mas/                       # 多源输入 :5142 / :8012（旁路）
-│   └── zcs/                           # 占位
-├── shared/deploy-scripts/
-└── docs/
+│   ├── dialogue/                       # 对话助手
+│   ├── med-trauma/                     # 战创伤（含 start-backend / start-dev）
+│   └── med-mas/                        # 多源输入（含 start-all / 巡检脚本）
+├── deploy/nginx/                       # 系统 Nginx 配置（可选）
+├── docker/                             # compose / 入口；med-mas 等为预留
+├── docs/                               # 部署 SOP、模型切换、API 等
+└── run/                                # 运行时 pid / 日志（本地生成）
 ```
 
-## 快速启动
+### 脚本怎么读
 
-### 一键全栈（推荐）
+| 位置 | 角色 |
+|------|------|
+| **仓库根目录 `*.sh`** | 对外入口：一行 `exec` 到 `shared/deploy-scripts/`，方便文档与习惯 |
+| **`shared/deploy-scripts/`** | 真正逻辑（tmux、端口、环境变量） |
+| **`apps/*/start-*.sh` 等** | 子系统本地前后端；可被 shared 脚本调用，也可单独调试 |
 
-一次拉起 dialogue + med-trauma + med-mas + 统一网关：
+日常优先用根目录 `start-all.sh` / `start-*.sh`，无需进入 apps 找脚本。
 
-```bash
-cd /local_data/huojianfan/med-integration-301
-bash start-all.sh
-# 停止：bash stop-all.sh
-```
+---
 
-- 网关默认尝试 `:80`，无权限时自动回落 `:3080`
-- 指定端口：`GATEWAY_PORT=3080 bash start-all.sh`
-- 只起子系统、不起网关：`SKIP_GATEWAY=1 bash start-all.sh`
-- 统一入口：`http://<host>:<gw>/dialogue/` · `/med-trauma/` · `/med-mas/`
+## 各子系统要点
 
-### 对话助手（默认远程 122B）
+### dialogue（对话助手）
 
-```bash
-cd /local_data/huojianfan/med-integration-301
-bash start.sh
-```
+- 默认远程 122B：`DEMO_SKIP_MODEL_STARTUP=1`（不在本机拉本地 vLLM）
+- 前端 / 后端：`apps/dialogue/frontend`、`apps/dialogue/backend`
+- 详细运维与模型切换见 `docs/模型切换指南.md`、`apps/dialogue/docs/`
 
-- 前端：http://\<host\>:5140/dialogue/
-- 后端文档：http://\<host\>:8010/docs
+### med-trauma（战创伤）
 
-### 战创伤演示（独立双栈）
+- 救治研判：案例选择自动填文本/影像/场景，分析走真实模型；新建伤员与历史处置记录保留
+- 配置：`apps/med-trauma/backend/.env`（如 `VLLM_G9V_*`）
+- 本地单独起：`apps/med-trauma/start-backend.sh`、`start-dev.sh`
+- 说明：`apps/med-trauma/README.md`、`START_STOP.md`
 
-侧栏「战创伤演示」会跳转到 `/med-trauma/`（网关端口）或 `:5141/med-trauma/`（直连）；可用 `VITE_WAR_TRAUMA_APP_URL` 覆盖。需先启动 trauma 服务：
+### med-mas（多源输入辅助诊疗）
 
-```bash
-bash start-med-trauma.sh
-# 或一并启动：START_MED_TRAUMA=1 bash start.sh
-```
+- 共用远程 LLM 配置（见 `apps/med-mas/.env`：`LLM_*`、`RAG_*` 等）
+- 集成栈：`bash start-med-mas.sh`（内部调用 `apps/med-mas/start-all.sh`）
+- 巡检 / 冒烟：`apps/med-mas/scripts/preflight.sh`、`test_llm.sh`、`test_rag.sh` 等
+- 说明：`apps/med-mas/README.md`
 
-- 前端：http://\<host\>:5141/med-trauma/
-- 后端文档：http://\<host\>:8011/docs
-- 配置：`apps/med-trauma/backend/.env`（`VLLM_G9V_*`）
+---
 
-### 多源输入辅助诊疗（med-mas，独立双栈）
+## 配置速查
 
-侧栏「多源输入辅助诊疗助手」跳转到 `/med-mas/`（网关）或 `:5142/med-mas/`（直连）；可用 `VITE_MED_MAS_APP_URL` 覆盖。共用现有远程 122B；内置样例病例 FA001。
+| 应用 | 主要配置 |
+|------|----------|
+| dialogue | 环境变量 / `deploy_demo.sh` 默认远程 122B |
+| med-trauma | `apps/med-trauma/backend/.env` |
+| med-mas | `apps/med-mas/.env` |
+| 网关 | `GATEWAY_PORT`；或 `deploy/nginx/med-integration-301.conf` |
 
-```bash
-bash start-med-mas.sh
-# 或一并启动：START_MED_MAS=1 bash start.sh
-```
+侧栏跳转可用前端环境变量覆盖（按各 app 的 Vite 约定），例如 trauma / mas 的对外 URL。
 
-- 前端：http://\<host\>:5142/med-mas/
-- 后端文档：http://\<host\>:8012/docs
-- 配置：`apps/med-mas/.env`（`LLM_*` / `RAG_ENABLED` 等）
-- 顶栏「返回对话助手」→ `/dialogue/` 或 `:5140/dialogue/`
+---
 
-```bash
-bash stop.sh                 # 默认停 dialogue + med-trauma + med-mas
-bash stop-med-mas.sh         # 仅停 med-mas
-SKIP_MED_MAS_STOP=1 bash stop.sh   # 不停 med-mas
-SKIP_MED_TRAUMA_STOP=1 bash stop.sh
-```
+## 文档索引
 
-详见 `docs/部署SOP.md`、`docs/模型切换指南.md`、`docs/API对接文档.md`。
+| 文档 | 内容 |
+|------|------|
+| `docs/部署SOP.md` | 部署与启停流程 |
+| `docs/模型切换指南.md` | dialogue 模型切换 |
+| `docs/API对接文档.md` | API 对接 |
+| `AGENTS.md` | Cursor / Agent 协作入口 |
+| `apps/*/README.md` | 各子系统细节 |
 
-**说明**：dialogue 内旧内嵌 DiagnosisWorkspace 已改为跳转；「战创伤诊断」任务与 dialogue API `/war-trauma/analyze` 不受影响。
+---
 
-## 统一入口（对外 :80）
+## 说明
 
-Nginx / Node 网关按路径分发（内部进程仍占用 5140/8010/5141/8011/5142/8012，不对公网暴露）：
-
-```text
-/                 → 302 → /dialogue/
-/dialogue/        → 对话前端（默认入口）
-/med-trauma/      → 战创伤前端
-/med-mas/         → 多源输入前端
-/api/dialogue/*   → 对话后端 :8010
-/api/med-trauma/* → 战创伤后端 :8011
-/api/med-mas/*    → 多源输入后端 :8012（rewrite：/api/med-mas/X → /api/X；healthz 特例）
-```
-
-```bash
-# 先起子系统
-bash start.sh
-bash start-med-trauma.sh
-bash start-med-mas.sh
-# 再起网关（默认 :80；无权限时 GATEWAY_PORT=3080）
-bash start-gateway.sh
-# 系统 Nginx（可选）：sudo nginx -c $PWD/deploy/nginx/med-integration-301.conf
-```
-
-侧栏「战创伤演示」「多源输入」均为同域跳转。
+- 本仓库用于演示与集成联调，**不能替代**临床诊断或救治决策。
+- dialogue 内旧内嵌诊断工作区已改为跳转旁路应用；dialogue 自身的战创伤相关 API（如有）仍独立存在。
+- Docker compose 中部分服务可能仅为预留 upstream，以当前 `start-*.sh` 与网关配置为准。

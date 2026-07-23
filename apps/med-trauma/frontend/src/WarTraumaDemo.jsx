@@ -9,7 +9,6 @@ import { ZoomableImage } from './components/ImageLightbox';
 import CompareReportView from './components/CompareReportView';
 import RoundArchive from './components/RoundArchive';
 import Section from './components/Section';
-import useMockInputs from './hooks/useMockInputs';
 import useMorphTransition, { prefersReducedMotion } from './hooks/useMorphTransition';
 import useBriefingEvalBundle from './hooks/useBriefingEvalBundle';
 import useToast from './hooks/useToast';
@@ -39,10 +38,10 @@ import {
   sceneNavItem,
 } from './warTrauma/constants';
 import {
-  DEFAULT_EVAL_CASE_ID,
   descFromBundle,
   evalCaseOptionLabel,
   evalCaseOpts as evalBriefingOpts,
+  liveInputsFromBundleStage,
   mockThumbFromBundle,
 } from './warTrauma/compareEvalBriefing';
 import { isBriefingDemoView } from './warTrauma/viewRoute';
@@ -55,7 +54,6 @@ import {
 import {
   briefingImageResultId,
   briefingImageSources,
-  makeBriefingInputsLive,
   putBriefingInputImage,
   removeBriefingInputImage,
 } from './warTrauma/briefingImageAnalysis';
@@ -113,8 +111,9 @@ function CompassIcon({ color = 'currentColor', size = 14 }) {
 
 export default function WarTraumaDemo({ onExit }) {
   const [scene, setScene] = useState('point_of_injury');
+  /** Kept for history snapshots; demo playback removed — analysis always runs live. */
   const [mockMode, setMockMode] = useState(false);
-  const [demoCaseId, setDemoCaseId] = useState(DEFAULT_EVAL_CASE_ID);
+  const [demoCaseId, setDemoCaseId] = useState('');
   const [description, setDescription] = useState('');
   const [patientName, setPatientName] = useState('');
   const [inputs, setInputs] = useState({}); // key -> { file, preview }
@@ -148,7 +147,6 @@ export default function WarTraumaDemo({ onExit }) {
     if (typeof window === 'undefined') return true;
     return window.innerWidth >= 1240;
   });
-  const [mockInputEpoch, setMockInputEpoch] = useState(0);
   const [activeDemoHistoryRoundId, setActiveDemoHistoryRoundId] = useState(null);
   const [demoHistoryDraftDirty, setDemoHistoryDraftDirty] = useState(false);
   const [historyDiscardIntent, setHistoryDiscardIntent] = useState(null);
@@ -168,87 +166,84 @@ export default function WarTraumaDemo({ onExit }) {
     || VIEW_NAV.find((v) => v.id === 'briefing_demo');
   const {
     cases: evalCases,
-    defaultCaseId: evalDefaultCaseId,
     bundle: evalBundle,
     loading: evalDataLoading,
   } = useBriefingEvalBundle(isBriefingShell, isBriefingShell ? demoCaseId : null);
   const lastEvalCaseRef = useRef(null);
+  /** Inputs before the first case-template selection in this edit session. Cleared on 新建伤员. */
+  const preCaseInputSnapshotRef = useRef(null);
+  const hasCaseTemplate = Boolean(demoCaseId && evalBundle?.id === demoCaseId);
 
   const markDemoHistoryDraftDirty = useCallback(() => {
     if (isDemoHistoryRoundOpen) setDemoHistoryDraftDirty(true);
   }, [isDemoHistoryRoundOpen]);
 
-  useMockInputs(mockMode, scene, setInputs, setUploadOrder, demoCaseId, isBriefingShell ? evalBundle : null, mockInputEpoch);
+  const capturePreCaseInputSnapshot = useCallback(() => ({
+    scene,
+    description,
+    inputs: cloneBriefingInputs(inputs),
+    uploadOrder: [...uploadOrder],
+    patientName,
+    descEditing,
+    userTextEdited: userTextEditedRef.current,
+  }), [scene, description, inputs, uploadOrder, patientName, descEditing]);
+
+  const restorePreCaseInputSnapshot = useCallback(() => {
+    const snap = preCaseInputSnapshotRef.current;
+    preCaseInputSnapshotRef.current = null;
+    lastEvalCaseRef.current = null;
+    setDemoCaseId('');
+    if (!snap) return;
+    demoEditGuardRef.current = true;
+    setScene(snap.scene || 'point_of_injury');
+    setDescription(snap.description || '');
+    setInputs(snap.inputs || {});
+    setUploadOrder(Array.isArray(snap.uploadOrder) ? snap.uploadOrder : []);
+    setPatientName(snap.patientName || '');
+    setDescEditing(!!snap.descEditing);
+    userTextEditedRef.current = !!snap.userTextEdited;
+    window.setTimeout(() => { demoEditGuardRef.current = false; }, 0);
+  }, [setScene]);
+
+  const applyBundleSceneContent = useCallback((bundle, stageKey) => {
+    if (!bundle?.stages?.[stageKey]) return;
+    demoEditGuardRef.current = true;
+    setScene(stageKey);
+    setDescription(descFromBundle(bundle, stageKey));
+    const { inputs: nextInputs, uploadOrder: nextOrder } = liveInputsFromBundleStage(bundle, stageKey);
+    setInputs(nextInputs);
+    setUploadOrder(nextOrder);
+    setDescEditing(false);
+    window.setTimeout(() => { demoEditGuardRef.current = false; }, 0);
+  }, [setScene]);
 
   useEffect(() => {
-    if (!mockMode || !isBriefingShell) return;
-    if (evalBundle?.id === demoCaseId) {
-      setDescription(descFromBundle(evalBundle, scene));
-    }
-  }, [scene, mockMode, demoCaseId, isBriefingShell, evalBundle]);
-
-  useEffect(() => {
-    if (!mockMode || !isBriefingShell || !evalBundle || evalBundle.id !== demoCaseId) return;
+    if (!isBriefingShell || !demoCaseId || !evalBundle || evalBundle.id !== demoCaseId) return;
     if (lastEvalCaseRef.current === demoCaseId) return;
     lastEvalCaseRef.current = demoCaseId;
+    userTextEditedRef.current = false;
     const firstScene = evalBundle.stageOrder?.[0] || 'point_of_injury';
-    setScene(firstScene);
-    setDescription(descFromBundle(evalBundle, firstScene));
-    setUploadOrder([]);
-    setDescEditing(false);
-  }, [isBriefingShell, evalBundle, demoCaseId]);
+    applyBundleSceneContent(evalBundle, firstScene);
+  }, [isBriefingShell, evalBundle, demoCaseId, applyBundleSceneContent]);
 
   useEffect(() => {
-    if (!isBriefingShell || !evalDefaultCaseId || !evalCases.length) return;
+    if (!isBriefingShell || !evalCases.length || !demoCaseId) return;
     const inList = evalCases.some((c) => c.id === demoCaseId);
     if (!inList) {
-      lastEvalCaseRef.current = null;
-      setDemoCaseId(evalDefaultCaseId);
+      restorePreCaseInputSnapshot();
     }
-  }, [isBriefingShell, evalDefaultCaseId, evalCases, demoCaseId]);
+  }, [isBriefingShell, evalCases, demoCaseId, restorePreCaseInputSnapshot]);
 
   const activeDemoCase = useMemo(
     () => evalCases.find((c) => c.id === demoCaseId) || evalBundle,
     [demoCaseId, evalCases, evalBundle],
   );
 
-  const leaveDemoMode = useCallback((opts = {}) => {
-    if (demoEditGuardRef.current) return;
-    demoEditGuardRef.current = true;
-    const nextInputs = makeBriefingInputsLive(inputs);
-    const nextOrder = uploadOrder.filter((key) => nextInputs[key]);
-    setMockMode(false);
-    setScene(opts.scene ?? scene);
-    setDescription(opts.description ?? description);
-    setInputs(nextInputs);
-    setUploadOrder(nextOrder);
-    window.setTimeout(() => { demoEditGuardRef.current = false; }, 0);
-  }, [
-    scene,
-    description,
-    inputs,
-    uploadOrder,
-    setScene,
-  ]);
-
-  const exitDemoOnUserEdit = useCallback(() => {
-    if (!mockMode || demoEditGuardRef.current) return;
-    leaveDemoMode();
-  }, [mockMode, leaveDemoMode]);
-
   const setDescriptionSafe = useCallback((next) => {
     setDescription(next);
     markDemoHistoryDraftDirty();
-    if (mockMode && evalBundle?.id === demoCaseId) {
-      const base = descFromBundle(evalBundle, scene);
-      if (next !== base) {
-        userTextEditedRef.current = true;
-        leaveDemoMode({ description: next });
-      }
-    } else if (!mockMode) {
-      userTextEditedRef.current = true;
-    }
-  }, [mockMode, evalBundle, demoCaseId, scene, leaveDemoMode, markDemoHistoryDraftDirty]);
+    if (!demoEditGuardRef.current) userTextEditedRef.current = true;
+  }, [markDemoHistoryDraftDirty]);
 
   const { toast, showToast } = useToast();
 
@@ -259,40 +254,35 @@ export default function WarTraumaDemo({ onExit }) {
   }, [showToast]);
 
   const applyDemoCase = useCallback((caseId) => {
+    if (!caseId) {
+      restorePreCaseInputSnapshot();
+      return;
+    }
     const c = evalCases.find((x) => x.id === caseId);
     if (!c) return;
-    demoEditGuardRef.current = true;
+    // First selection from empty: remember prior inputs for undo via「选择评测案例…」.
+    if (!demoCaseId) {
+      preCaseInputSnapshotRef.current = capturePreCaseInputSnapshot();
+    }
+    // Re-selecting the same case should re-fill template inputs.
+    if (c.id === demoCaseId && evalBundle?.id === c.id) {
+      lastEvalCaseRef.current = null;
+      userTextEditedRef.current = false;
+      const firstScene = evalBundle.stageOrder?.[0] || 'point_of_injury';
+      applyBundleSceneContent(evalBundle, firstScene);
+      lastEvalCaseRef.current = c.id;
+      return;
+    }
     lastEvalCaseRef.current = null;
     setDemoCaseId(c.id);
     setDescEditing(false);
-    setMockInputEpoch((n) => n + 1);
-    window.setTimeout(() => { demoEditGuardRef.current = false; }, 0);
-  }, [evalCases]);
-
-  const toggleMockMode = useCallback((enabled) => {
-    if (enabled) {
-      demoEditGuardRef.current = true;
-      userTextEditedRef.current = false;
-      setMockMode(true);
-      const caseId = demoCaseId || evalDefaultCaseId || DEFAULT_EVAL_CASE_ID;
-      lastEvalCaseRef.current = null;
-      setDemoCaseId(caseId);
-      setMockInputEpoch((n) => n + 1);
-      if (evalBundle?.id === caseId) {
-        const first = evalBundle.stageOrder?.[0] || 'point_of_injury';
-        setScene(first);
-        setDescription(descFromBundle(evalBundle, first));
-      }
-      window.setTimeout(() => { demoEditGuardRef.current = false; }, 0);
-      return;
-    }
-    leaveDemoMode();
   }, [
+    evalCases,
     demoCaseId,
-    evalDefaultCaseId,
     evalBundle,
-    setScene,
-    leaveDemoMode,
+    applyBundleSceneContent,
+    capturePreCaseInputSnapshot,
+    restorePreCaseInputSnapshot,
   ]);
 
   const {
@@ -359,41 +349,39 @@ export default function WarTraumaDemo({ onExit }) {
 
   const handleSceneSelect = useCallback((nextScene) => {
     if (nextScene === scene) return;
-    setScene(nextScene);
-    // 案例演示等：切场景只换输入素材，保留已生成结果直至「重新分析」
-    if (mockMode && evalBundle?.id === demoCaseId) {
-      setDescription(descFromBundle(evalBundle, nextScene));
-      setMockInputEpoch((n) => n + 1);
+    // Case template: switching scene autofills that stage's text + images (live, not mock playback).
+    if (hasCaseTemplate && evalBundle?.stages?.[nextScene]) {
+      applyBundleSceneContent(evalBundle, nextScene);
+      return;
     }
+    setScene(nextScene);
   }, [
     scene,
     setScene,
-    mockMode,
+    hasCaseTemplate,
     evalBundle,
-    demoCaseId,
+    applyBundleSceneContent,
   ]);
 
   const initDemoView = useCallback(() => {
-    setMockMode(true);
     prepareNewBriefing();
+    setMockMode(false);
     lastEvalCaseRef.current = null;
-    demoEditGuardRef.current = true;
-    const first = evalBundle?.stageOrder?.[0] || 'point_of_injury';
-    setScene(first);
-    setDescription(evalBundle ? descFromBundle(evalBundle, first) : '');
+    preCaseInputSnapshotRef.current = null;
+    setDemoCaseId('');
+    setScene('point_of_injury');
+    setDescription('');
     setPatientName('');
     setInputs({});
     setUploadOrder([]);
     setDescEditing(false);
     setInputCollapsed(false);
     setFlowCollapsed(true);
-    setMockInputEpoch((n) => n + 1);
-    window.setTimeout(() => { demoEditGuardRef.current = false; }, 0);
-  }, [prepareNewBriefing, evalBundle, setScene]);
+  }, [prepareNewBriefing, setScene]);
 
   const captureDemoViewSnapshot = useCallback(() => ({
     scene,
-    mockMode,
+    mockMode: false,
     demoCaseId,
     description,
     patientName,
@@ -402,11 +390,9 @@ export default function WarTraumaDemo({ onExit }) {
     inputCollapsed,
     flowCollapsed,
     descEditing,
-    mockInputEpoch,
     analysis: exportAnalysisSnapshot(),
   }), [
     scene,
-    mockMode,
     demoCaseId,
     description,
     patientName,
@@ -415,7 +401,6 @@ export default function WarTraumaDemo({ onExit }) {
     inputCollapsed,
     flowCollapsed,
     descEditing,
-    mockInputEpoch,
     exportAnalysisSnapshot,
   ]);
 
@@ -423,8 +408,9 @@ export default function WarTraumaDemo({ onExit }) {
     if (!snap) return false;
     demoEditGuardRef.current = true;
     setScene(snap.scene);
-    setMockMode(!!snap.mockMode);
-    setDemoCaseId(snap.demoCaseId);
+    setMockMode(false);
+    setDemoCaseId(snap.demoCaseId || '');
+    lastEvalCaseRef.current = snap.demoCaseId || null;
     setDescription(snap.description || '');
     setPatientName(snap.patientName || '');
     setInputs(snap.inputs || {});
@@ -432,7 +418,6 @@ export default function WarTraumaDemo({ onExit }) {
     setInputCollapsed(!!snap.inputCollapsed);
     setFlowCollapsed(!!snap.flowCollapsed);
     setDescEditing(!!snap.descEditing);
-    setMockInputEpoch(typeof snap.mockInputEpoch === 'number' ? snap.mockInputEpoch : 0);
     importAnalysisSnapshot(snap.analysis);
     window.setTimeout(() => { demoEditGuardRef.current = false; }, 0);
     return true;
@@ -441,7 +426,7 @@ export default function WarTraumaDemo({ onExit }) {
   const captureDemoHistoryOrigin = useCallback(() => ({
     sourceView: historySourceViewForPhase(phase),
     scene,
-    mockMode,
+    mockMode: false,
     demoCaseId,
     description,
     patientName,
@@ -451,13 +436,11 @@ export default function WarTraumaDemo({ onExit }) {
     inputCollapsed,
     flowCollapsed,
     descEditing,
-    mockInputEpoch,
     userTextEdited: userTextEditedRef.current,
     analysis: exportWorkbenchSnapshot(),
   }), [
     phase,
     scene,
-    mockMode,
     demoCaseId,
     description,
     patientName,
@@ -467,7 +450,6 @@ export default function WarTraumaDemo({ onExit }) {
     inputCollapsed,
     flowCollapsed,
     descEditing,
-    mockInputEpoch,
     exportWorkbenchSnapshot,
   ]);
 
@@ -475,8 +457,9 @@ export default function WarTraumaDemo({ onExit }) {
     if (!origin) return;
     demoEditGuardRef.current = true;
     setScene(origin.scene);
-    setMockMode(!!origin.mockMode);
-    setDemoCaseId(origin.demoCaseId);
+    setMockMode(false);
+    setDemoCaseId(origin.demoCaseId || '');
+    lastEvalCaseRef.current = origin.demoCaseId || null;
     setDescription(origin.description || '');
     setPatientName(origin.patientName || '');
     setInputs(cloneBriefingInputs(origin.inputs));
@@ -485,7 +468,6 @@ export default function WarTraumaDemo({ onExit }) {
     setInputCollapsed(!!origin.inputCollapsed);
     setFlowCollapsed(!!origin.flowCollapsed);
     setDescEditing(!!origin.descEditing);
-    setMockInputEpoch(typeof origin.mockInputEpoch === 'number' ? origin.mockInputEpoch : 0);
     userTextEditedRef.current = !!origin.userTextEdited;
     importWorkbenchSnapshot(origin.analysis);
     window.setTimeout(() => { demoEditGuardRef.current = false; }, 0);
@@ -527,13 +509,13 @@ export default function WarTraumaDemo({ onExit }) {
   );
 
   const demoSceneList = useMemo(() => scenesForCase(demoCaseId, {
-    mockMode,
+    // Use case stage list when a template is selected; otherwise full live scene rail.
+    mockMode: hasCaseTemplate,
     historyScenes,
-    ...(isBriefingShell && evalBundle?.id === demoCaseId ? evalBriefingOpts(evalBundle) : {}),
-  }), [mockMode, demoCaseId, historyScenes, isBriefingShell, evalBundle]);
+    ...(hasCaseTemplate ? evalBriefingOpts(evalBundle) : {}),
+  }), [hasCaseTemplate, demoCaseId, historyScenes, evalBundle]);
 
   useEffect(() => {
-    if (mockMode) return undefined;
     const controller = new AbortController();
     fetch(`${API_BASE}/models`, { signal: controller.signal })
       .then((r) => r.json())
@@ -555,7 +537,7 @@ export default function WarTraumaDemo({ onExit }) {
         showToast('无法连接模型服务，请确认 backend 已启动', 'error');
       });
     return () => controller.abort();
-  }, [mockMode, showToast]);
+  }, [showToast]);
 
   const [isBriefingExiting, setIsBriefingExiting] = useState(false);
   const [isBriefingEntering, setIsBriefingEntering] = useState(false);
@@ -574,7 +556,7 @@ export default function WarTraumaDemo({ onExit }) {
   const onPickFile = async (key, file, imageIndex = null) => {
     if (!file) return;
     markDemoHistoryDraftDirty();
-    exitDemoOnUserEdit();
+    userTextEditedRef.current = true;
     const preview = await fileToDataUrl(file);
     setInputs((prev) => ({
       ...prev,
@@ -585,7 +567,7 @@ export default function WarTraumaDemo({ onExit }) {
 
   const clearFile = (key, imageIndex) => {
     markDemoHistoryDraftDirty();
-    exitDemoOnUserEdit();
+    userTextEditedRef.current = true;
     setInputs((prev) => {
       const next = { ...prev };
       const updated = removeBriefingInputImage(prev[key], imageIndex);
@@ -850,7 +832,7 @@ export default function WarTraumaDemo({ onExit }) {
       inputs: {},
       uploadOrder: [],
       model,
-      mockMode: true,
+      mockMode: false,
     };
     const legacyModalityResults = Object.fromEntries((round.evidence || []).map((item) => [
       item.key,
@@ -879,16 +861,16 @@ export default function WarTraumaDemo({ onExit }) {
 
     demoEditGuardRef.current = true;
     setDemoCaseId(inputSnapshot.caseId || demoCaseId);
+    lastEvalCaseRef.current = inputSnapshot.caseId || demoCaseId || null;
     setScene(inputSnapshot.scene || round.scene);
     setDescription(inputSnapshot.description || '');
     setInputs(cloneBriefingInputs(inputSnapshot.inputs));
     setUploadOrder(Array.isArray(inputSnapshot.uploadOrder) ? [...inputSnapshot.uploadOrder] : []);
     setModel(inputSnapshot.model || model || DEFAULT_ANALYSIS_MODEL);
-    setMockMode(inputSnapshot.mockMode !== false);
+    setMockMode(false);
     setInputCollapsed(false);
     setFlowCollapsed(true);
     setDescEditing(false);
-    setMockInputEpoch((epoch) => epoch + 1);
     userTextEditedRef.current = false;
     importWorkbenchSnapshot({
       ...resultSnapshot,
@@ -952,18 +934,10 @@ export default function WarTraumaDemo({ onExit }) {
   const onNextScene = () => runBriefingTransition(() => handleNextScene(triage, setDescription, setInputs));
   const onNewCase = () => {
     const action = () => {
-      if (isBriefingDemoView(viewMode) && mockMode) {
-        prepareNewBriefing();
-        const first = evalBundle?.stageOrder?.[0] || 'point_of_injury';
-        setScene(first);
-        setDescription(evalBundle ? descFromBundle(evalBundle, first) : '');
-        setDescEditing(false);
-        setInputCollapsed(false);
-        setFlowCollapsed(true);
-        setMockInputEpoch((n) => n + 1);
-        return;
-      }
       setMockMode(false);
+      lastEvalCaseRef.current = null;
+      preCaseInputSnapshotRef.current = null;
+      setDemoCaseId('');
       setDescEditing(false);
       setUploadOrder([]);
       handleNewCase(setDescription, setInputs, { blank: true });
@@ -1166,7 +1140,7 @@ export default function WarTraumaDemo({ onExit }) {
         <div style={S.flowInlineHead}>
           <div style={S.flowMeta}>
             <span style={S.contextLabel}>救治流程</span>
-            <span style={S.flowTitle}>战伤救治规则（2024）救治分级</span>
+            <span style={S.flowTitle}>战伤救治规则 - 救治分级</span>
           </div>
           <button type="button" className="wt-hit wt-hit--ghost" style={S.flowMoreBtn} onClick={() => setFlowCollapsed((v) => !v)}>
             {flowCollapsed ? '查看完整流程' : '收起详细说明'}
@@ -1431,46 +1405,32 @@ export default function WarTraumaDemo({ onExit }) {
           >
             {useBriefingGrid ? (
               <div className="wt-composer-config-row" style={S.composerConfigRowBriefing}>
-                <label className="wt-hit wt-hit--check" style={S.composerMockBriefing}>
-                  <input
-                    type="checkbox"
-                    checked={mockMode}
-                    onChange={(e) => toggleMockMode(e.target.checked)}
-                    disabled={!canRun || isDemoHistoryRoundOpen}
-                  />
-                  <span>演示</span>
-                </label>
-                {mockMode && (
-                  <div className="wt-composer-case" style={S.composerCasePickBriefing}>
-                    <select
-                      className="wt-hit"
-                      value={demoCaseId}
-                      onChange={(e) => applyDemoCase(e.target.value)}
-                      title={canRun ? (activeDemoCase?.title || '演示案例') : '分析进行中，完成后可切换案例'}
-                      style={{
-                        ...S.composerCaseSelectBriefing,
-                        ...(!canRun ? { opacity: 0.55, cursor: 'not-allowed' } : {}),
-                      }}
-                      disabled={!canRun || evalDataLoading || isDemoHistoryRoundOpen}
-                    >
-                      {evalCases.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {evalCaseOptionLabel(c)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                <div className="wt-composer-case" style={S.composerCasePickBriefing}>
+                  <select
+                    className="wt-hit"
+                    value={demoCaseId}
+                    onChange={(e) => applyDemoCase(e.target.value)}
+                    title={canRun ? (evalCaseOptionLabel(activeDemoCase) || '选择评测案例') : '分析进行中，完成后可切换案例'}
+                    style={{
+                      ...S.composerCaseSelectBriefing,
+                      ...(!canRun ? { opacity: 0.55, cursor: 'not-allowed' } : {}),
+                    }}
+                    disabled={!canRun || evalDataLoading || isDemoHistoryRoundOpen}
+                  >
+                    <option value="">选择评测案例…</option>
+                    {evalCases.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {evalCaseOptionLabel(c)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="wt-composer-model" style={S.composerModelPickBriefing}>
                   <select
                     className="wt-hit"
                     value={model}
                     onChange={(e) => changeAnalysisModel(e.target.value)}
-                    style={{
-                      ...S.composerSelectRailBriefing,
-                      ...(mockMode ? { opacity: 0.55 } : {}),
-                    }}
-                    disabled={mockMode}
+                    style={S.composerSelectRailBriefing}
                     title="G9-V-Med"
                   >
                     {models.length > 0 ? models.map((m) => (
@@ -1483,36 +1443,26 @@ export default function WarTraumaDemo({ onExit }) {
               </div>
             ) : (
               <>
-                <label className="wt-hit wt-hit--check" style={S.composerMock}>
-                  <input
-                    type="checkbox"
-                    checked={mockMode}
-                    onChange={(e) => toggleMockMode(e.target.checked)}
-                    disabled={!canRun || isDemoHistoryRoundOpen}
-                  />
-                  <span>演示</span>
-                </label>
-                {mockMode && (
-                  <div style={S.composerCasePick}>
-                    <select
-                      className="wt-hit"
-                      value={demoCaseId}
-                      onChange={(e) => applyDemoCase(e.target.value)}
-                      title={canRun ? (activeDemoCase?.title || '演示案例') : '分析进行中，完成后可切换案例'}
-                      style={{
-                        ...S.composerCaseSelect,
-                        ...(!canRun ? { opacity: 0.55, cursor: 'not-allowed' } : {}),
-                      }}
-                      disabled={!canRun || evalDataLoading || isDemoHistoryRoundOpen}
-                    >
-                      {evalCases.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {evalCaseOptionLabel(c)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                <div style={S.composerCasePick}>
+                  <select
+                    className="wt-hit"
+                    value={demoCaseId}
+                    onChange={(e) => applyDemoCase(e.target.value)}
+                    title={canRun ? (evalCaseOptionLabel(activeDemoCase) || '选择评测案例') : '分析进行中，完成后可切换案例'}
+                    style={{
+                      ...S.composerCaseSelect,
+                      ...(!canRun ? { opacity: 0.55, cursor: 'not-allowed' } : {}),
+                    }}
+                    disabled={!canRun || evalDataLoading || isDemoHistoryRoundOpen}
+                  >
+                    <option value="">选择评测案例…</option>
+                    {evalCases.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {evalCaseOptionLabel(c)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div style={S.composerModelPick}>
                   <select
                     className="wt-hit"
@@ -1522,9 +1472,7 @@ export default function WarTraumaDemo({ onExit }) {
                       ...S.composerSelect,
                       ...S.composerSelectCompact,
                       ...(splitView ? S.composerSelectStack : {}),
-                      ...(mockMode ? { opacity: 0.55 } : {}),
                     }}
-                    disabled={mockMode}
                     title="G9-V-Med"
                   >
                     {models.length > 0 ? models.map((m) => (
@@ -1579,10 +1527,10 @@ export default function WarTraumaDemo({ onExit }) {
                   style={{
                     ...S.composerSend,
                     ...S.composerSendCompact,
-                    ...((!mockMode && !hasAnyImage && !description.trim()) ? S.analyzeBtnDisabled : {}),
+                    ...((!hasAnyImage && !description.trim()) ? S.analyzeBtnDisabled : {}),
                   }}
                   onClick={onAnalyzeClick}
-                  disabled={!mockMode && !hasAnyImage && !description.trim()}
+                  disabled={!hasAnyImage && !description.trim()}
                 >
                   {splitView ? '重新分析' : '开始分析'}
                 </button>
@@ -1903,9 +1851,7 @@ export default function WarTraumaDemo({ onExit }) {
               <div style={S.nextHint}>
                 {isChainEnd
                   ? '已到达救治链路末端，该伤员各阶梯处置完成'
-                  : mockMode
-                    ? `本场景（${displaySceneLabel || sceneLabel}）研判完成，可沿分级救治阶梯继续下一场景`
-                    : `本场景（${displaySceneLabel || sceneLabel}）研判完成，可继续追加下一场景处置`}
+                  : `本场景（${displaySceneLabel || sceneLabel}）研判完成，可继续追加下一场景处置`}
               </div>
               <div style={S.nextBtns}>
                 {!isChainEnd && (
@@ -2169,7 +2115,7 @@ export default function WarTraumaDemo({ onExit }) {
       </div>{/* /appShell */}
 
       {hoveredSceneTab && sceneTipAnchor && (() => {
-        const tip = sceneNavItem(hoveredSceneTab, mockMode ? (demoCaseId || 'eval') : undefined, briefingEchelonOpts);
+        const tip = sceneNavItem(hoveredSceneTab, hasCaseTemplate ? demoCaseId : undefined, briefingEchelonOpts);
         if (!tip?.hint) return null;
         return (
           <div
