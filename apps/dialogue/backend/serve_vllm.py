@@ -27,7 +27,7 @@ from copy import deepcopy
 from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import uvicorn
 from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, Query, UploadFile
@@ -169,6 +169,16 @@ M3D_SERVICE_TIMEOUT_SEC = max(30, _get_int_env("M3D_SERVICE_TIMEOUT_SEC", 300))
 RUNTIME_LOG_DIR = Path(os.environ.get("RUNTIME_LOG_DIR", str(BASE_DIR / "runtime_logs")))
 VLLM_LOG_DIR = Path(os.environ.get("VLLM_LOG_DIR", str(RUNTIME_LOG_DIR / "vllm")))
 ATTACHMENT_SERVICE = AttachmentService(IngestionConfig.from_env(backend_dir=BASE_DIR))
+ATTACHMENT_CACHE_LOCK = threading.RLock()
+_BATCH_ID_RE = re.compile(r"^batch_[0-9a-f]{24}$")
+ATTACHMENT_ORPHAN_GRACE_SEC = max(
+    0,
+    _get_int_env("DIALOGUE_ATTACHMENT_ORPHAN_GRACE_SEC", 600),
+)
+ATTACHMENT_CACHE_DELETE_MAX = max(
+    1,
+    _get_int_env("DIALOGUE_ATTACHMENT_CACHE_DELETE_MAX", 200),
+)
 
 
 def _ensure_dir(path: Path) -> Path:
@@ -1838,6 +1848,227 @@ def _raise_attachment_http_error(exc: Exception) -> None:
     raise exc
 
 
+def _extract_live_batch_ids(attachments_json: Any) -> List[str]:
+    """从消息 attachments_json 中提取仍指向真实缓存的 batch_id。"""
+
+    if not attachments_json:
+        return []
+    try:
+        payload = json.loads(attachments_json) if isinstance(attachments_json, str) else attachments_json
+    except (TypeError, json.JSONDecodeError):
+        return []
+    if not isinstance(payload, list):
+        return []
+
+    batch_ids: List[str] = []
+    for item in payload:
+        if isinstance(item, str):
+            batch_id = item
+            cache_deleted = False
+        elif isinstance(item, dict):
+            batch_id = str(item.get("batch_id") or "")
+            cache_deleted = bool(item.get("cache_deleted"))
+        else:
+            continue
+        if cache_deleted or not _BATCH_ID_RE.fullmatch(batch_id):
+            continue
+        if batch_id not in batch_ids:
+            batch_ids.append(batch_id)
+    return batch_ids
+
+
+def _load_batch_session_refs(conn: sqlite3.Connection) -> Dict[str, List[str]]:
+    rows = conn.execute(
+        "SELECT session_id, attachments_json FROM messages "
+        "WHERE attachments_json IS NOT NULL AND attachments_json != ''"
+    ).fetchall()
+    refs: Dict[str, List[str]] = {}
+    for session_id, attachments_json in rows:
+        if not session_id:
+            continue
+        for batch_id in _extract_live_batch_ids(attachments_json):
+            sessions = refs.setdefault(batch_id, [])
+            if session_id not in sessions:
+                sessions.append(session_id)
+    return refs
+
+
+def _tombstone_attachments_payload(attachments_json: Any, deleted_ids: set) -> Optional[str]:
+    if not attachments_json:
+        return None
+    try:
+        payload = json.loads(attachments_json) if isinstance(attachments_json, str) else attachments_json
+    except (TypeError, json.JSONDecodeError):
+        return attachments_json if isinstance(attachments_json, str) else json.dumps(
+            attachments_json, ensure_ascii=False
+        )
+    if not isinstance(payload, list):
+        return attachments_json if isinstance(attachments_json, str) else json.dumps(
+            attachments_json, ensure_ascii=False
+        )
+
+    changed = False
+    next_payload: List[Any] = []
+    for item in payload:
+        if isinstance(item, str):
+            batch_id = item
+            if batch_id in deleted_ids:
+                next_payload.append({"batch_id": batch_id, "cache_deleted": True})
+                changed = True
+            else:
+                next_payload.append(item)
+            continue
+        if isinstance(item, dict):
+            batch_id = str(item.get("batch_id") or "")
+            if batch_id in deleted_ids and not item.get("cache_deleted"):
+                next_payload.append({"batch_id": batch_id, "cache_deleted": True})
+                changed = True
+            else:
+                next_payload.append(item)
+            continue
+        next_payload.append(item)
+    if not changed:
+        return attachments_json if isinstance(attachments_json, str) else json.dumps(
+            attachments_json, ensure_ascii=False
+        )
+    return json.dumps(next_payload, ensure_ascii=False)
+
+
+def _purge_attachment_refs(conn: sqlite3.Connection, batch_ids: Sequence[str]) -> int:
+    deleted_ids = {batch_id for batch_id in batch_ids if _BATCH_ID_RE.fullmatch(batch_id or "")}
+    if not deleted_ids:
+        return 0
+    rows = conn.execute(
+        "SELECT id, attachments_json FROM messages "
+        "WHERE attachments_json IS NOT NULL AND attachments_json != ''"
+    ).fetchall()
+    updated = 0
+    for message_id, attachments_json in rows:
+        next_payload = _tombstone_attachments_payload(attachments_json, deleted_ids)
+        if next_payload == attachments_json:
+            continue
+        conn.execute(
+            "UPDATE messages SET attachments_json = ? WHERE id = ?",
+            (next_payload, message_id),
+        )
+        updated += 1
+    return updated
+
+
+def _batch_age_seconds(batch: Dict[str, Any]) -> float:
+    created_at = str(batch.get("created_at") or "").strip()
+    if created_at:
+        try:
+            normalized = created_at.replace("Z", "+00:00")
+            created = datetime.fromisoformat(normalized)
+            if created.tzinfo is None:
+                age = datetime.now() - created
+            else:
+                age = datetime.now(created.tzinfo) - created
+            return max(0.0, age.total_seconds())
+        except ValueError:
+            pass
+    modified_at = batch.get("_modified_at")
+    try:
+        return max(0.0, time.time() - float(modified_at))
+    except (TypeError, ValueError):
+        return float("inf")
+
+
+def _build_attachment_cache_inventory() -> Dict[str, Any]:
+    with ATTACHMENT_CACHE_LOCK:
+        conn = _db_connect()
+        try:
+            refs = _load_batch_session_refs(conn)
+            stored_batches = ATTACHMENT_SERVICE.list_stored_batches()
+            orphan_ids: List[str] = []
+            protected_orphan_count = 0
+            for batch in stored_batches:
+                batch_id = batch["batch_id"]
+                if batch_id in refs:
+                    continue
+                if _batch_age_seconds(batch) < ATTACHMENT_ORPHAN_GRACE_SEC:
+                    protected_orphan_count += 1
+                    continue
+                orphan_ids.append(batch_id)
+
+            orphan_deleted = {"deleted_count": 0, "deleted_bytes": 0}
+            if orphan_ids:
+                orphan_deleted = ATTACHMENT_SERVICE.delete_batches(orphan_ids)
+                if orphan_deleted["deleted_count"]:
+                    _purge_attachment_refs(conn, orphan_ids)
+                    conn.commit()
+
+            remaining = ATTACHMENT_SERVICE.list_stored_batches()
+            size_by_id = {
+                item["batch_id"]: int(item.get("size_bytes") or 0)
+                for item in remaining
+            }
+            total_bytes = sum(size_by_id.values())
+            session_map: Dict[str, List[Dict[str, Any]]] = {}
+            for batch in remaining:
+                batch_id = batch["batch_id"]
+                session_ids = refs.get(batch_id) or []
+                if not session_ids:
+                    continue
+                public_batch = {
+                    "batch_id": batch_id,
+                    "created_at": batch.get("created_at") or "",
+                    "size_bytes": int(batch.get("size_bytes") or 0),
+                    "referenced_session_ids": list(session_ids),
+                    "manifest": batch.get("manifest") or {},
+                }
+                for session_id in session_ids:
+                    session_map.setdefault(session_id, []).append(public_batch)
+
+            sessions = [
+                {
+                    "session_id": session_id,
+                    "batches": batches,
+                    "batch_count": len(batches),
+                    "size_bytes": sum(int(item.get("size_bytes") or 0) for item in batches),
+                }
+                for session_id, batches in sorted(session_map.items(), key=lambda item: item[0])
+            ]
+            return {
+                "total_bytes": total_bytes,
+                "batch_count": len(size_by_id),
+                "session_count": len(sessions),
+                "protected_orphan_count": protected_orphan_count,
+                "orphans_deleted": orphan_deleted,
+                "sessions": sessions,
+            }
+        finally:
+            conn.close()
+
+
+def _parse_cache_delete_payload(payload: Any) -> List[str]:
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
+    if set(payload) != {"batch_ids"}:
+        raise HTTPException(status_code=400, detail="请求体只允许且必须包含 batch_ids 字段")
+    batch_ids = payload["batch_ids"]
+    if not isinstance(batch_ids, list) or any(not isinstance(item, str) for item in batch_ids):
+        raise HTTPException(status_code=400, detail="batch_ids 必须是字符串数组")
+    if len(batch_ids) == 0:
+        raise HTTPException(status_code=400, detail="batch_ids 不能为空")
+    if len(batch_ids) > ATTACHMENT_CACHE_DELETE_MAX:
+        raise HTTPException(
+            status_code=400,
+            detail=f"单次最多删除 {ATTACHMENT_CACHE_DELETE_MAX} 个附件批次",
+        )
+    unique_ids: List[str] = []
+    for batch_id in batch_ids:
+        if not _BATCH_ID_RE.fullmatch(batch_id):
+            raise HTTPException(status_code=400, detail=f"batch_id 格式非法：{batch_id}")
+        if batch_id not in unique_ids:
+            unique_ids.append(batch_id)
+    return unique_ids
+
+
+
+
+
 _RUNTIME_ATTACHMENT_CONFIG_FIELDS = (
     "max_file_bytes",
     "max_batch_bytes",
@@ -1915,6 +2146,63 @@ async def parse_attachments(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"附件批次处理失败：{type(exc).__name__}") from exc
     return manifest.to_public_dict()
+
+
+@app.get("/attachments/cache")
+def get_attachment_cache():
+    """扫描附件缓存、清理过期孤儿批次，并按会话分组返回占用信息。"""
+
+    try:
+        return _build_attachment_cache_inventory()
+    except (AttachmentLimitError, AttachmentNotFoundError, AttachmentValidationError) as exc:
+        _raise_attachment_http_error(exc)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"附件缓存扫描失败：{type(exc).__name__}",
+        ) from exc
+
+
+@app.post("/attachments/cache/delete")
+def delete_attachment_cache(payload: Any = Body(...)):
+    """删除指定附件批次，并清理消息中的 attachments_json 引用。"""
+
+    batch_ids = _parse_cache_delete_payload(payload)
+    with ATTACHMENT_CACHE_LOCK:
+        conn = _db_connect()
+        try:
+            refs = _load_batch_session_refs(conn)
+            shared_batches = [
+                {
+                    "batch_id": batch_id,
+                    "referenced_session_ids": list(refs.get(batch_id) or []),
+                }
+                for batch_id in batch_ids
+                if len(refs.get(batch_id) or []) > 1
+            ]
+            deleted = ATTACHMENT_SERVICE.delete_batches(batch_ids)
+            messages_updated = _purge_attachment_refs(conn, batch_ids)
+            conn.commit()
+        except (AttachmentLimitError, AttachmentNotFoundError, AttachmentValidationError) as exc:
+            conn.rollback()
+            _raise_attachment_http_error(exc)
+        except Exception as exc:
+            conn.rollback()
+            raise HTTPException(
+                status_code=500,
+                detail=f"附件缓存删除失败：{type(exc).__name__}",
+            ) from exc
+        finally:
+            conn.close()
+    inventory = _build_attachment_cache_inventory()
+    return {
+        "deleted_count": deleted["deleted_count"],
+        "deleted_bytes": deleted["deleted_bytes"],
+        "messages_updated": messages_updated,
+        "shared_batches": shared_batches,
+        "cache": inventory,
+    }
+
 
 
 @app.get("/attachments/{batch_id}")

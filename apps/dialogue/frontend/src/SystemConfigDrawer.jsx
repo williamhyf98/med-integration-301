@@ -24,6 +24,7 @@ import {
   SettingOutlined,
 } from '@ant-design/icons';
 import axios from 'axios';
+import AttachmentCacheManager from './AttachmentCacheManager.jsx';
 import ModelConfigManager from './ModelConfigManager.jsx';
 
 const { Paragraph, Text, Title } = Typography;
@@ -104,6 +105,7 @@ function SystemConfigDrawer({
   const [modelStatus, setModelStatus] = useState(null);
   const [modelStatusError, setModelStatusError] = useState('');
   const [promptSaving, setPromptSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState('model');
 
   const displayedModel = models.some((model) => model.name === selectedModel)
     ? selectedModel
@@ -481,6 +483,13 @@ function SystemConfigDrawer({
     </Space>
   );
 
+  const attachmentCacheTab = (
+    <AttachmentCacheManager
+      apiBase={apiBase}
+      active={open && activeTab === 'attachment-cache'}
+    />
+  );
+
   return (
     <ConfigProvider theme={providerTheme}>
       <Drawer
@@ -508,11 +517,13 @@ function SystemConfigDrawer({
         }}
       >
         <Tabs
-          defaultActiveKey="model"
+          activeKey={activeTab}
+          onChange={setActiveTab}
           items={[
             { key: 'model', label: '模型', children: modelTab },
             { key: 'inference', label: '推理参数', children: inferenceTab },
             { key: 'dicom', label: '多源与 DICOM', children: dicomTab },
+            { key: 'attachment-cache', label: '附件缓存', children: attachmentCacheTab },
             { key: 'prompt', label: '任务 Prompt', children: promptTab },
           ]}
         />

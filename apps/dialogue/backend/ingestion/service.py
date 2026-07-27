@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any, FrozenSet, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from .models import Artifact, AttachmentInput, BatchManifest, ParseOutcome
 from .parsers import SUPPORTED_SUFFIXES, parse_staged_file
@@ -132,6 +132,7 @@ class AttachmentService:
     def __init__(self, config: Optional[IngestionConfig] = None):
         initial_config = config or IngestionConfig.from_env()
         self._config_lock = threading.RLock()
+        self._storage_lock = threading.RLock()
         self._config = initial_config
         self.root = initial_config.root.resolve()
 
@@ -300,6 +301,61 @@ class AttachmentService:
         if manifest.batch_id != batch_id:
             raise AttachmentNotFoundError("manifest 批次标识不匹配")
         return manifest
+
+    def list_stored_batches(self) -> List[Dict[str, Any]]:
+        """列出完整批次及其整目录占用，不跟随符号链接。"""
+
+        with self._storage_lock:
+            if not self.root.is_dir():
+                return []
+            batches: List[Dict[str, Any]] = []
+            for entry in sorted(self.root.iterdir(), key=lambda item: item.name):
+                if not _BATCH_ID_RE.fullmatch(entry.name) or entry.is_symlink():
+                    continue
+                try:
+                    if not entry.is_dir():
+                        continue
+                    manifest = self.load_manifest(entry.name)
+                    size_bytes = _directory_size(entry)
+                except (AttachmentError, OSError):
+                    continue
+                batches.append(
+                    {
+                        "batch_id": entry.name,
+                        "created_at": manifest.created_at,
+                        "_modified_at": entry.stat().st_mtime,
+                        "size_bytes": size_bytes,
+                        "manifest": manifest.to_public_dict(),
+                    }
+                )
+            return batches
+
+    def delete_batches(self, batch_ids: Sequence[str]) -> Dict[str, int]:
+        """安全删除批次整目录；缺失批次按幂等成功处理。"""
+
+        if isinstance(batch_ids, (str, bytes)) or not isinstance(batch_ids, Sequence):
+            raise AttachmentValidationError("batch_ids 必须是字符串数组")
+        unique_ids: List[str] = []
+        for batch_id in batch_ids:
+            if not isinstance(batch_id, str):
+                raise AttachmentValidationError("batch_ids 只能包含字符串")
+            self._validate_batch_id(batch_id)
+            if batch_id not in unique_ids:
+                unique_ids.append(batch_id)
+
+        deleted_count = 0
+        deleted_bytes = 0
+        with self._storage_lock:
+            for batch_id in unique_ids:
+                batch_dir = self._contained_path(self.root, self.root / batch_id)
+                if not batch_dir.exists():
+                    continue
+                if batch_dir.is_symlink() or not batch_dir.is_dir():
+                    raise AttachmentValidationError(f"附件批次目录非法：{batch_id}")
+                deleted_bytes += _directory_size(batch_dir)
+                shutil.rmtree(batch_dir)
+                deleted_count += 1
+        return {"deleted_count": deleted_count, "deleted_bytes": deleted_bytes}
 
     def get_preview(self, batch_id: str, artifact_id: str) -> PreviewResource:
         if not _ARTIFACT_ID_RE.fullmatch(artifact_id or ""):
@@ -795,6 +851,22 @@ def _dedupe_strings(values: Iterable[str]) -> List[str]:
         seen.add(text)
         unique.append(text)
     return unique
+
+
+def _directory_size(root: Path) -> int:
+    total = 0
+    for current_root, dirs, files in os.walk(root, followlinks=False):
+        current = Path(current_root)
+        dirs[:] = [name for name in dirs if not (current / name).is_symlink()]
+        for name in files:
+            path = current / name
+            if path.is_symlink():
+                continue
+            try:
+                total += path.stat().st_size
+            except FileNotFoundError:
+                continue
+    return total
 
 
 def _compact_json_value(value: Any, *, depth: int = 0) -> Any:
