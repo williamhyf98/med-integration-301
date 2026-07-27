@@ -20,7 +20,7 @@ class AnalyzeStreamRequest(BaseModel):
     stage_label: str
     description: str = ""
     model: str = "G9-V-Med"
-    # 对应 scenario_eval_full1054_for_inference.jsonl 的 id（如 wse_0157_00_v2）
+    # deprecated：已忽略；prompt 一律由 prompt_builder 阶段模板 + 请求字段拼接
     sample_id: str = ""
     # eval = 战创伤专用五段模板；plain = 仅场景+描述+图片（通用消融）
     prompt_style: Literal["eval", "plain"] = "eval"

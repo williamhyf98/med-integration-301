@@ -3,7 +3,7 @@
 ## 包含
 - 前后端源码、启动脚本
 - 当前演示：public/data/compare_eval_demo10 + 引用的 /war_trauma/eval 影像
-- Prompt 库：scenario_eval_full1054_for_inference.jsonl
+- Prompt 模板：`backend/prompt_builder.py`（G9 eval 阶段骨架 + PLAIN）
 - 换数弹药：0709to建帆
 - 未包含：node_modules、dist、wound_stage_840、旧 compare / Rubric 评测链路
 
