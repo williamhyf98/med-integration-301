@@ -60,6 +60,9 @@ medbench_*.json
 # 3D volume runtime uploads
 volume3d_store/
 apps/dialogue/backend/volume3d_store/
+apps/dialogue/backend/attachment_store/
+apps/dialogue/backend/runtime_model_registry.json
+apps/dialogue/backend/runtime_model_registry.json.*.tmp
 
 # Exported images / large test data
 exported_images/

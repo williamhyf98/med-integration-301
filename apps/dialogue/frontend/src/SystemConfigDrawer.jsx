@@ -1,0 +1,524 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Button,
+  ConfigProvider,
+  Descriptions,
+  Divider,
+  Drawer,
+  Input,
+  InputNumber,
+  Select,
+  Space,
+  Spin,
+  Switch,
+  Tabs,
+  Tag,
+  Typography,
+  message,
+  theme as antdTheme,
+} from 'antd';
+import {
+  ReloadOutlined,
+  SaveOutlined,
+  SettingOutlined,
+} from '@ant-design/icons';
+import axios from 'axios';
+import ModelConfigManager from './ModelConfigManager.jsx';
+
+const { Paragraph, Text, Title } = Typography;
+const { TextArea } = Input;
+
+const PARAMETER_FIELDS = [
+  { key: 'temperature', label: 'Temperature', min: 0, max: 2, step: 0.05 },
+  { key: 'topP', label: 'Top P', min: 0, max: 1, step: 0.05 },
+  { key: 'topK', label: 'Top K', min: 1, max: 100, step: 1 },
+  { key: 'minP', label: 'Min P', min: 0, max: 1, step: 0.01 },
+  { key: 'presencePenalty', label: 'Presence Penalty', min: 0, max: 2, step: 0.1 },
+  { key: 'frequencyPenalty', label: 'Frequency Penalty', min: 0, max: 2, step: 0.1 },
+  { key: 'repetitionPenalty', label: 'Repetition Penalty', min: 1, max: 2, step: 0.05 },
+  { key: 'maxTokens', label: 'Max Tokens', min: 64, max: 131072, step: 1024 },
+];
+
+const sectionStyle = {
+  padding: 16,
+  border: '1px solid var(--t08)',
+  borderRadius: 12,
+  background: 'var(--t-card)',
+};
+
+const fieldGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+  gap: 14,
+};
+
+function getErrorText(error, fallback) {
+  const detail = error?.response?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (error?.message) return error.message;
+  return fallback;
+}
+
+function formatBytes(value) {
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes < 0) return '—';
+  if (bytes >= 1024 ** 3) return `${(bytes / (1024 ** 3)).toFixed(1)} GiB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / (1024 ** 2)).toFixed(1)} MiB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${bytes} B`;
+}
+
+function SystemConfigDrawer({
+  apiBase,
+  open,
+  onClose,
+  themeMode = 'light',
+  models = [],
+  onModelsChanged,
+  selectedModel,
+  modelLoading,
+  onModelSelect,
+  samplingParams,
+  onSamplingChange,
+  onRestoreDefaults,
+  enableThink,
+  onEnableThinkChange,
+  useSystemPrompt,
+  onUseSystemPromptChange,
+  taskModes = [],
+  taskMode,
+  onTaskModeChange,
+  systemPromptText,
+  onSystemPromptTextChange,
+  onSaveSystemPrompt,
+}) {
+  const [runtimeConfig, setRuntimeConfig] = useState(null);
+  const [runtimeDraft, setRuntimeDraft] = useState({
+    max_dicom_frames_per_file: null,
+    max_dicom_model_images: null,
+  });
+  const [runtimeLoading, setRuntimeLoading] = useState(false);
+  const [runtimeSaving, setRuntimeSaving] = useState(false);
+  const [runtimeError, setRuntimeError] = useState('');
+  const [modelStatus, setModelStatus] = useState(null);
+  const [modelStatusError, setModelStatusError] = useState('');
+  const [promptSaving, setPromptSaving] = useState(false);
+
+  const displayedModel = models.some((model) => model.name === selectedModel)
+    ? selectedModel
+    : models[0]?.name;
+  const selectedModelInfo = useMemo(
+    () => models.find((item) => item.name === displayedModel) || null,
+    [displayedModel, models],
+  );
+
+  const providerTheme = useMemo(() => ({
+    algorithm: themeMode === 'dark'
+      ? antdTheme.darkAlgorithm
+      : antdTheme.defaultAlgorithm,
+    token: {
+      colorPrimary: themeMode === 'warm' ? '#d9634a' : (themeMode === 'dark' ? '#4db0ff' : '#2f7bff'),
+      borderRadius: 10,
+    },
+  }), [themeMode]);
+
+  const fetchRuntimeConfig = useCallback(async () => {
+    setRuntimeLoading(true);
+    setRuntimeError('');
+    try {
+      const response = await axios.get(`${apiBase}/runtime-config`);
+      const attachments = response.data?.attachments;
+      if (!attachments) throw new Error('后端未返回 attachments 配置');
+      setRuntimeConfig(response.data);
+      setRuntimeDraft({
+        max_dicom_frames_per_file: attachments.max_dicom_frames_per_file,
+        max_dicom_model_images: attachments.max_dicom_model_images,
+      });
+    } catch (error) {
+      setRuntimeConfig(null);
+      setRuntimeError(getErrorText(error, '运行时配置加载失败'));
+    } finally {
+      setRuntimeLoading(false);
+    }
+  }, [apiBase]);
+
+  const fetchModelStatus = useCallback(async () => {
+    setModelStatusError('');
+    try {
+      const response = await axios.get(`${apiBase}/vllm/status`);
+      setModelStatus(response.data);
+    } catch (error) {
+      setModelStatus(null);
+      setModelStatusError(getErrorText(error, '模型状态暂不可用'));
+    }
+  }, [apiBase]);
+
+  useEffect(() => {
+    if (!open) return;
+    fetchRuntimeConfig();
+  }, [fetchRuntimeConfig, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    fetchModelStatus();
+  }, [fetchModelStatus, modelLoading, open, selectedModel]);
+
+  const loadedModel = (modelStatus?.loaded_models || []).find(
+    (item) => item.model === displayedModel,
+  );
+  const isCurrentModel = modelStatus?.current_model === displayedModel;
+  const supportsThink = Boolean(selectedModelInfo?.supports_think);
+  const selectedModelId = selectedModelInfo?.model_id || selectedModelInfo?.path || '';
+  const loadState = modelLoading
+    ? { color: 'processing', text: '加载中' }
+    : ((loadedModel?.ready || isCurrentModel)
+      ? { color: 'success', text: '已就绪' }
+      : { color: 'default', text: modelStatus ? '未加载' : '状态未知' });
+
+  const handleModelChange = async (modelName) => {
+    try {
+      await onModelSelect(modelName);
+    } finally {
+      await fetchModelStatus();
+    }
+  };
+
+  const runtimeDraftValid = Number.isInteger(runtimeDraft.max_dicom_frames_per_file)
+    && runtimeDraft.max_dicom_frames_per_file >= 1
+    && runtimeDraft.max_dicom_frames_per_file <= 64
+    && Number.isInteger(runtimeDraft.max_dicom_model_images)
+    && runtimeDraft.max_dicom_model_images >= 1
+    && runtimeDraft.max_dicom_model_images <= 256;
+
+  const saveRuntimeConfig = async () => {
+    if (!runtimeDraftValid) return;
+    setRuntimeSaving(true);
+    setRuntimeError('');
+    try {
+      const response = await axios.put(`${apiBase}/runtime-config`, {
+        attachments: {
+          max_dicom_frames_per_file: runtimeDraft.max_dicom_frames_per_file,
+          max_dicom_model_images: runtimeDraft.max_dicom_model_images,
+        },
+      });
+      setRuntimeConfig(response.data);
+      const attachments = response.data?.attachments || {};
+      setRuntimeDraft({
+        max_dicom_frames_per_file: attachments.max_dicom_frames_per_file,
+        max_dicom_model_images: attachments.max_dicom_model_images,
+      });
+      message.success('DICOM 运行时配置已保存');
+    } catch (error) {
+      const text = getErrorText(error, '运行时配置保存失败');
+      setRuntimeError(text);
+      message.error(text);
+    } finally {
+      setRuntimeSaving(false);
+    }
+  };
+
+  const saveTaskPrompt = async () => {
+    setPromptSaving(true);
+    try {
+      await onSaveSystemPrompt();
+    } finally {
+      setPromptSaving(false);
+    }
+  };
+
+  const attachmentConfig = runtimeConfig?.attachments || {};
+  const limits = attachmentConfig.limits || attachmentConfig;
+  const limitItems = [
+    { key: 'file-size', label: '单文件大小', children: formatBytes(limits.max_file_bytes) },
+    { key: 'file-count', label: '单批文件数', children: limits.max_files ?? '—' },
+    { key: 'batch-size', label: '单批总大小', children: formatBytes(limits.max_batch_bytes) },
+    { key: 'batch-count', label: '单次聊天批次数', children: limits.max_chat_batches ?? '—' },
+    { key: 'depth', label: '目录最大深度', children: limits.max_depth ?? '—' },
+    { key: 'text-summary', label: '单文件文本摘要', children: limits.max_text_chars == null ? '—' : `${limits.max_text_chars} 字符` },
+    { key: 'chat-summary', label: '聊天注入摘要', children: limits.max_chat_summary_chars == null ? '—' : `${limits.max_chat_summary_chars} 字符` },
+  ];
+
+  const modelTab = (
+    <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <div style={sectionStyle}>
+        <Title level={5} style={{ marginTop: 0 }}>当前聊天模型</Title>
+        <Select
+          value={displayedModel}
+          onChange={handleModelChange}
+          disabled={modelLoading || models.length === 0}
+          style={{ width: '100%' }}
+          placeholder="选择模型"
+          options={models.map((model) => ({
+            value: model.name,
+            label: model.display_name,
+          }))}
+        />
+        <Paragraph type="secondary" style={{ margin: '8px 0 0' }}>
+          聊天栏模型列表与下方“模型 API 配置”保持一致；新增、修改或删除后自动刷新。
+        </Paragraph>
+        <Divider style={{ margin: '16px 0' }} />
+        <Descriptions
+          size="small"
+          column={1}
+          items={[
+            {
+              key: 'display-name',
+              label: '显示名',
+              children: selectedModelInfo?.display_name || '—',
+            },
+            {
+              key: 'model-id',
+              label: '模型 ID',
+              children: <Text copyable={Boolean(selectedModelId)}>{selectedModelId || '—'}</Text>,
+            },
+            {
+              key: 'think',
+              label: 'Think',
+              children: supportsThink
+                ? <Tag color="blue">支持</Tag>
+                : <Tag>不支持</Tag>,
+            },
+            {
+              key: 'load-state',
+              label: '加载状态',
+              children: (
+                <Space size={6}>
+                  <Tag color={loadState.color}>{loadState.text}</Tag>
+                  {loadedModel?.gpus?.length > 0 && (
+                    <Text type="secondary">GPU {loadedModel.gpus.join(', ')}</Text>
+                  )}
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </div>
+      <ModelConfigManager
+        apiBase={apiBase}
+        active={open}
+        onModelsChanged={onModelsChanged}
+      />
+      {modelStatusError && (
+        <Alert
+          type="warning"
+          showIcon
+          message="模型加载状态暂不可用"
+          description={modelStatusError}
+        />
+      )}
+      <Paragraph type="secondary" style={{ marginBottom: 0 }}>
+        切换模型会预加载目标模型、关闭 Think，并恢复该模型的默认推理参数。
+      </Paragraph>
+    </Space>
+  );
+
+  const inferenceTab = (
+    <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <div style={sectionStyle}>
+        <Space align="center" style={{ width: '100%', justifyContent: 'space-between', marginBottom: 14 }}>
+          <Title level={5} style={{ margin: 0 }}>采样与输出</Title>
+          <Button icon={<ReloadOutlined />} onClick={onRestoreDefaults}>
+            恢复当前模型默认参数
+          </Button>
+        </Space>
+        <div style={fieldGridStyle}>
+          {PARAMETER_FIELDS.map((field) => (
+            <label key={field.key}>
+              <Text style={{ display: 'block', marginBottom: 6 }}>{field.label}</Text>
+              <InputNumber
+                value={samplingParams[field.key]}
+                min={field.min}
+                max={field.max}
+                step={field.step}
+                precision={field.step < 1 ? Math.max(0, String(field.step).split('.')[1]?.length || 0) : 0}
+                onChange={(value) => {
+                  if (value != null) onSamplingChange(field.key, value);
+                }}
+                style={{ width: '100%' }}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+      <div style={sectionStyle}>
+        <Title level={5} style={{ marginTop: 0 }}>行为开关</Title>
+        <Space direction="vertical" size={14} style={{ width: '100%' }}>
+          <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+            <div>
+              <Text strong>Think 模式</Text>
+              <div><Text type="secondary">切换时自动套用对应的模型参数预设</Text></div>
+            </div>
+            <Switch
+              checked={supportsThink && enableThink}
+              disabled={!supportsThink}
+              onChange={onEnableThinkChange}
+            />
+          </Space>
+          <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+            <div>
+              <Text strong>启用 System Prompt</Text>
+              <div><Text type="secondary">关闭后当前聊天请求不注入任务 Prompt</Text></div>
+            </div>
+            <Switch checked={useSystemPrompt} onChange={onUseSystemPromptChange} />
+          </Space>
+        </Space>
+      </div>
+    </Space>
+  );
+
+  const dicomTab = (
+    <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      {runtimeLoading && (
+        <div style={{ padding: 40, textAlign: 'center' }}>
+          <Spin tip="正在加载运行时配置..." />
+        </div>
+      )}
+      {!runtimeLoading && runtimeError && (
+        <Alert
+          type="error"
+          showIcon
+          message="运行时配置不可用"
+          description={runtimeError}
+          action={<Button size="small" onClick={fetchRuntimeConfig}>重试</Button>}
+        />
+      )}
+      {!runtimeLoading && runtimeConfig && (
+        <>
+          <div style={sectionStyle}>
+            <Title level={5} style={{ marginTop: 0 }}>DICOM 图像预算</Title>
+            <div style={fieldGridStyle}>
+              <label>
+                <Text style={{ display: 'block', marginBottom: 6 }}>每文件最大帧数</Text>
+                <InputNumber
+                  value={runtimeDraft.max_dicom_frames_per_file}
+                  min={1}
+                  max={64}
+                  step={1}
+                  precision={0}
+                  onChange={(value) => setRuntimeDraft((current) => ({
+                    ...current,
+                    max_dicom_frames_per_file: value,
+                  }))}
+                  style={{ width: '100%' }}
+                />
+              </label>
+              <label>
+                <Text style={{ display: 'block', marginBottom: 6 }}>单次聊天 DICOM 最大图像数</Text>
+                <InputNumber
+                  value={runtimeDraft.max_dicom_model_images}
+                  min={1}
+                  max={256}
+                  step={1}
+                  precision={0}
+                  onChange={(value) => setRuntimeDraft((current) => ({
+                    ...current,
+                    max_dicom_model_images: value,
+                  }))}
+                  style={{ width: '100%' }}
+                />
+              </label>
+            </div>
+            <Button
+              type="primary"
+              icon={<SaveOutlined />}
+              loading={runtimeSaving}
+              disabled={!runtimeDraftValid}
+              onClick={saveRuntimeConfig}
+              style={{ marginTop: 16 }}
+            >
+              保存运行时配置
+            </Button>
+            <Alert
+              type="info"
+              showIcon
+              message="所有 DICOM 文件均解析，超额帧均匀抽样。运行时配置重启恢复环境默认。"
+              style={{ marginTop: 16 }}
+            />
+          </div>
+          <div style={sectionStyle}>
+            <Title level={5} style={{ marginTop: 0 }}>只读摄取限制</Title>
+            <Descriptions bordered size="small" column={2} items={limitItems} />
+          </div>
+        </>
+      )}
+    </Space>
+  );
+
+  const promptTab = (
+    <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <div style={sectionStyle}>
+        <Title level={5} style={{ marginTop: 0 }}>任务模式</Title>
+        <Select
+          value={taskMode}
+          onChange={onTaskModeChange}
+          style={{ width: '100%' }}
+          options={taskModes.map((mode) => ({
+            value: mode.id,
+            label: mode.label || mode.id,
+            title: mode.description,
+          }))}
+        />
+        <TextArea
+          value={systemPromptText}
+          onChange={(event) => onSystemPromptTextChange(event.target.value)}
+          autoSize={{ minRows: 16, maxRows: 28 }}
+          placeholder="输入当前任务的 System Prompt"
+          style={{ marginTop: 14, fontFamily: 'monospace', fontSize: 13 }}
+        />
+        <Space style={{ width: '100%', justifyContent: 'space-between', marginTop: 14 }}>
+          <Text type="secondary">保存为当前任务的运行时覆盖，重启恢复默认。</Text>
+          <Button
+            type="primary"
+            icon={<SaveOutlined />}
+            loading={promptSaving}
+            onClick={saveTaskPrompt}
+          >
+            保存任务 Prompt
+          </Button>
+        </Space>
+      </div>
+    </Space>
+  );
+
+  return (
+    <ConfigProvider theme={providerTheme}>
+      <Drawer
+        title={(
+          <Space>
+            <SettingOutlined />
+            <span>系统配置</span>
+          </Space>
+        )}
+        open={open}
+        onClose={onClose}
+        placement="right"
+        width="min(1120px, 100vw)"
+        getContainer={false}
+        rootStyle={{ position: 'absolute' }}
+        styles={{
+          header: {
+            background: 'var(--t-card)',
+            borderBottom: '1px solid var(--t08)',
+          },
+          body: {
+            background: 'var(--t11)',
+            color: 'var(--t07)',
+          },
+        }}
+      >
+        <Tabs
+          defaultActiveKey="model"
+          items={[
+            { key: 'model', label: '模型', children: modelTab },
+            { key: 'inference', label: '推理参数', children: inferenceTab },
+            { key: 'dicom', label: '多源与 DICOM', children: dicomTab },
+            { key: 'prompt', label: '任务 Prompt', children: promptTab },
+          ]}
+        />
+      </Drawer>
+    </ConfigProvider>
+  );
+}
+
+export default SystemConfigDrawer;

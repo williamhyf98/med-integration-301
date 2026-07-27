@@ -1,0 +1,84 @@
+.model-config-manager {
+  padding: 16px;
+  border: 1px solid var(--t08);
+  border-radius: 12px;
+  background: var(--t-card);
+}
+
+.model-config-manager-header {
+  width: 100%;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.model-config-loading {
+  display: grid;
+  min-height: 150px;
+  place-items: center;
+}
+
+.model-config-ellipsis {
+  display: block;
+  max-width: 100%;
+}
+
+.model-config-basic-grid,
+.model-config-key-grid,
+.model-config-token-grid,
+.model-config-parameter-grid {
+  display: grid;
+  gap: 0 16px;
+}
+
+.model-config-basic-grid,
+.model-config-key-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.model-config-token-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.model-config-parameter-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.model-config-switch-row {
+  display: flex;
+  gap: 32px;
+}
+
+.model-config-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.model-config-presets .ant-form-item {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 760px) {
+  .model-config-manager {
+    padding: 12px;
+  }
+
+  .model-config-manager-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .model-config-basic-grid,
+  .model-config-key-grid,
+  .model-config-token-grid,
+  .model-config-parameter-grid,
+  .model-config-presets {
+    grid-template-columns: 1fr;
+  }
+
+  .model-config-switch-row {
+    gap: 16px;
+  }
+}

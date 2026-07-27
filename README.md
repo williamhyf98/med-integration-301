@@ -173,7 +173,9 @@ med-integration-301/
 
 | 文档 | 内容 |
 |------|------|
-| `docs/部署SOP.md` | 部署与启停流程 |
+| [`docs/离线Docker部署-x86-4090.md`](docs/离线Docker部署-x86-4090.md) | **无网 x86/4090 Docker 打包与部署主线**（推荐按此执行） |
+| [`docs/离线整目录拷贝部署清单.md`](docs/离线整目录拷贝部署清单.md) | 不用 Docker：本机先做自包含 `offline-copy/`，再整目录拷到离线机 |
+| `docs/部署SOP.md` | 有网开发机部署与启停（tmux） |
 | `docs/模型切换指南.md` | dialogue 模型切换 |
 | `docs/API对接文档.md` | API 对接 |
 | `AGENTS.md` | Cursor / Agent 协作入口 |
