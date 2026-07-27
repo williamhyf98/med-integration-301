@@ -98,6 +98,8 @@ function SystemConfigDrawer({
   const [runtimeDraft, setRuntimeDraft] = useState({
     max_dicom_frames_per_file: null,
     max_dicom_model_images: null,
+    max_image_long_side: null,
+    max_history_images: null,
   });
   const [runtimeLoading, setRuntimeLoading] = useState(false);
   const [runtimeSaving, setRuntimeSaving] = useState(false);
@@ -136,6 +138,8 @@ function SystemConfigDrawer({
       setRuntimeDraft({
         max_dicom_frames_per_file: attachments.max_dicom_frames_per_file,
         max_dicom_model_images: attachments.max_dicom_model_images,
+        max_image_long_side: attachments.max_image_long_side,
+        max_history_images: attachments.max_history_images,
       });
     } catch (error) {
       setRuntimeConfig(null);
@@ -191,7 +195,13 @@ function SystemConfigDrawer({
     && runtimeDraft.max_dicom_frames_per_file <= 64
     && Number.isInteger(runtimeDraft.max_dicom_model_images)
     && runtimeDraft.max_dicom_model_images >= 1
-    && runtimeDraft.max_dicom_model_images <= 256;
+    && runtimeDraft.max_dicom_model_images <= 256
+    && Number.isInteger(runtimeDraft.max_image_long_side)
+    && runtimeDraft.max_image_long_side >= 256
+    && runtimeDraft.max_image_long_side <= 4096
+    && Number.isInteger(runtimeDraft.max_history_images)
+    && runtimeDraft.max_history_images >= 0
+    && runtimeDraft.max_history_images <= 256;
 
   const saveRuntimeConfig = async () => {
     if (!runtimeDraftValid) return;
@@ -202,6 +212,8 @@ function SystemConfigDrawer({
         attachments: {
           max_dicom_frames_per_file: runtimeDraft.max_dicom_frames_per_file,
           max_dicom_model_images: runtimeDraft.max_dicom_model_images,
+          max_image_long_side: runtimeDraft.max_image_long_side,
+          max_history_images: runtimeDraft.max_history_images,
         },
       });
       setRuntimeConfig(response.data);
@@ -209,8 +221,10 @@ function SystemConfigDrawer({
       setRuntimeDraft({
         max_dicom_frames_per_file: attachments.max_dicom_frames_per_file,
         max_dicom_model_images: attachments.max_dicom_model_images,
+        max_image_long_side: attachments.max_image_long_side,
+        max_history_images: attachments.max_history_images,
       });
-      message.success('DICOM 运行时配置已保存');
+      message.success('图像与 DICOM 运行时配置已保存');
     } catch (error) {
       const text = getErrorText(error, '运行时配置保存失败');
       setRuntimeError(text);
@@ -388,7 +402,10 @@ function SystemConfigDrawer({
       {!runtimeLoading && runtimeConfig && (
         <>
           <div style={sectionStyle}>
-            <Title level={5} style={{ marginTop: 0 }}>DICOM 图像预算</Title>
+            <Title level={5} style={{ marginTop: 0 }}>图像与 DICOM 预算</Title>
+            <Paragraph type="secondary" style={{ marginTop: 0 }}>
+              用于控制多源附件注入模型时的图像压力。数值越小越省上下文，但可见帧数/清晰度也会降低。
+            </Paragraph>
             <div style={fieldGridStyle}>
               <label>
                 <Text style={{ display: 'block', marginBottom: 6 }}>每文件最大帧数</Text>
@@ -404,6 +421,9 @@ function SystemConfigDrawer({
                   }))}
                   style={{ width: '100%' }}
                 />
+                <Text type="secondary" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
+                  max_dicom_frames_per_file：每个 DICOM 最多抽取多少帧生成图片（多帧序列会均匀抽样）。
+                </Text>
               </label>
               <label>
                 <Text style={{ display: 'block', marginBottom: 6 }}>单次聊天 DICOM 最大图像数</Text>
@@ -419,6 +439,45 @@ function SystemConfigDrawer({
                   }))}
                   style={{ width: '100%' }}
                 />
+                <Text type="secondary" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
+                  max_dicom_model_images：本轮请求最多把多少张 DICOM 派生图真正塞进模型。
+                </Text>
+              </label>
+              <label>
+                <Text style={{ display: 'block', marginBottom: 6 }}>派生图最大边长（像素）</Text>
+                <InputNumber
+                  value={runtimeDraft.max_image_long_side}
+                  min={256}
+                  max={4096}
+                  step={64}
+                  precision={0}
+                  onChange={(value) => setRuntimeDraft((current) => ({
+                    ...current,
+                    max_image_long_side: value,
+                  }))}
+                  style={{ width: '100%' }}
+                />
+                <Text type="secondary" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
+                  max_image_long_side：送入模型前把图像长边缩到该像素上限，间接减少每张图占用的视觉 token。
+                </Text>
+              </label>
+              <label>
+                <Text style={{ display: 'block', marginBottom: 6 }}>历史轮次最多保留图像数</Text>
+                <InputNumber
+                  value={runtimeDraft.max_history_images}
+                  min={0}
+                  max={256}
+                  step={1}
+                  precision={0}
+                  onChange={(value) => setRuntimeDraft((current) => ({
+                    ...current,
+                    max_history_images: value,
+                  }))}
+                  style={{ width: '100%' }}
+                />
+                <Text type="secondary" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
+                  max_history_images：历史对话里最多再带多少张旧图给模型；0 表示只保留本轮图像，避免越聊越超长。
+                </Text>
               </label>
             </div>
             <Button

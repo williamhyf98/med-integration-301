@@ -72,6 +72,8 @@ def test_runtime_config_get_returns_defaults(
             "max_chat_batches": 16,
             "max_dicom_frames_per_file": 8,
             "max_dicom_model_images": 64,
+            "max_image_long_side": 1600,
+            "max_history_images": 0,
         },
         "persistence": "process_runtime",
     }
@@ -97,6 +99,8 @@ def test_runtime_config_put_updates_only_dicom_budgets(
             "attachments": {
                 "max_dicom_frames_per_file": 32,
                 "max_dicom_model_images": 7,
+                "max_image_long_side": 1024,
+                "max_history_images": 4,
             }
         },
     )
@@ -106,11 +110,15 @@ def test_runtime_config_put_updates_only_dicom_budgets(
     assert body["persistence"] == "process_runtime"
     assert body["attachments"]["max_dicom_frames_per_file"] == 32
     assert body["attachments"]["max_dicom_model_images"] == 7
+    assert body["attachments"]["max_image_long_side"] == 1024
+    assert body["attachments"]["max_history_images"] == 4
     assert body["attachments"]["max_file_bytes"] == before.max_file_bytes
     updated = service.get_runtime_config()
     assert updated.root == before.root
     assert updated.max_dicom_frames_per_file == 32
     assert updated.max_dicom_model_images == 7
+    assert updated.max_image_long_side == 1024
+    assert updated.max_history_images == 4
 
     partial_response = client.put(
         "/runtime-config",
@@ -120,6 +128,8 @@ def test_runtime_config_put_updates_only_dicom_budgets(
     partial_attachments = partial_response.json()["attachments"]
     assert partial_attachments["max_dicom_frames_per_file"] == 32
     assert partial_attachments["max_dicom_model_images"] == 3
+    assert partial_attachments["max_image_long_side"] == 1024
+    assert partial_attachments["max_history_images"] == 4
     assert {
         name: os.environ.get(name)
         for name in env_before
@@ -136,6 +146,10 @@ def test_runtime_config_put_updates_only_dicom_budgets(
         {"max_dicom_model_images": 0},
         {"max_dicom_model_images": 257},
         {"max_dicom_model_images": "64"},
+        {"max_image_long_side": 128},
+        {"max_image_long_side": 5000},
+        {"max_history_images": -1},
+        {"max_history_images": 257},
     ],
 )
 def test_runtime_config_put_rejects_invalid_ranges_and_types(

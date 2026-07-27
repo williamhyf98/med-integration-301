@@ -1198,9 +1198,16 @@ def _ensure_vllm_for_model(model_name: str) -> str:
 
 
 # ---------- helpers ----------
-def process_image(file_bytes: bytes) -> Optional[Image.Image]:
+def process_image(
+    file_bytes: bytes,
+    max_long_side: Optional[int] = None,
+) -> Optional[Image.Image]:
     try:
-        return Image.open(io.BytesIO(file_bytes)).convert("RGB")
+        img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
+        if max_long_side and int(max_long_side) > 0:
+            side = max(256, int(max_long_side))
+            img.thumbnail((side, side), Image.Resampling.LANCZOS)
+        return img
     except Exception:
         return None
 
@@ -1211,16 +1218,72 @@ def pil_to_base64(img: Image.Image) -> str:
     return f"data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode('utf-8')}"
 
 
-def _model_image_path_to_data_url(path: Path) -> Optional[str]:
+def _model_image_path_to_data_url(
+    path: Path,
+    max_long_side: Optional[int] = None,
+) -> Optional[str]:
     """校验服务端派生 PNG 后转为模型可用 data URL，不暴露文件系统路径。"""
 
     try:
         raw = path.read_bytes()
-        if process_image(raw) is None:
+        if process_image(raw, max_long_side=max_long_side) is None:
             return None
-        return f"data:image/png;base64,{base64.b64encode(raw).decode('ascii')}"
+        pil = process_image(raw, max_long_side=max_long_side)
+        if pil is None:
+            return None
+        return pil_to_base64(pil)
     except Exception:
         return None
+
+
+def _limit_ctx_history_images(
+    ctx: List[Dict[str, Any]],
+    max_history_images: int,
+) -> List[Dict[str, Any]]:
+    """Keep current-turn images; budget images from prior user turns.
+
+    ``max_history_images=0`` means only the latest user turn may carry images.
+    """
+
+    if not ctx:
+        return ctx
+    budget = max(0, int(max_history_images))
+    last_user_idx = None
+    for index in range(len(ctx) - 1, -1, -1):
+        if ctx[index].get("role") == "user":
+            last_user_idx = index
+            break
+
+    prior_user_indices = [
+        index
+        for index, message in enumerate(ctx)
+        if message.get("role") == "user"
+        and index != last_user_idx
+        and (message.get("images") or [])
+    ]
+    keep_for: Dict[int, List[Any]] = {}
+    remaining = budget
+    for index in reversed(prior_user_indices):
+        images = list(ctx[index].get("images") or [])
+        if remaining <= 0:
+            keep_for[index] = []
+            continue
+        selected = images[:remaining]
+        keep_for[index] = selected
+        remaining -= len(selected)
+
+    limited: List[Dict[str, Any]] = []
+    for index, message in enumerate(ctx):
+        item = dict(message)
+        if index == last_user_idx:
+            limited.append(item)
+            continue
+        if index in keep_for:
+            item["images"] = keep_for[index]
+        elif item.get("role") == "user" and item.get("images"):
+            item["images"] = []
+        limited.append(item)
+    return limited
 
 
 def _dedupe_messages(values: List[str]) -> List[str]:
@@ -2098,9 +2161,16 @@ _RUNTIME_ATTACHMENT_CONFIG_FIELDS = (
     "max_chat_batches",
     "max_dicom_frames_per_file",
     "max_dicom_model_images",
+    "max_image_long_side",
+    "max_history_images",
 )
 _RUNTIME_ATTACHMENT_UPDATE_FIELDS = frozenset(
-    {"max_dicom_frames_per_file", "max_dicom_model_images"}
+    {
+        "max_dicom_frames_per_file",
+        "max_dicom_model_images",
+        "max_image_long_side",
+        "max_history_images",
+    }
 )
 
 
@@ -2142,7 +2212,7 @@ def get_runtime_config():
 
 @app.put("/runtime-config")
 def update_runtime_config(payload: Any = Body(...)):
-    """原子更新 DICOM 预算；后端重启后恢复环境变量默认值。"""
+    """原子更新图像/DICOM 预算；后端重启后恢复环境变量默认值。"""
 
     updates = _parse_runtime_config_update(payload)
     try:
@@ -2233,17 +2303,35 @@ def get_attachment_batch(batch_id: str):
 
 
 @app.get("/attachments/{batch_id}/preview/{artifact_id}")
-def get_attachment_preview(batch_id: str, artifact_id: str):
+def get_attachment_preview(
+    batch_id: str,
+    artifact_id: str,
+    frame: int = Query(default=0, ge=0, le=512),
+):
     try:
-        preview = ATTACHMENT_SERVICE.get_preview(batch_id, artifact_id)
+        preview = ATTACHMENT_SERVICE.get_preview(
+            batch_id,
+            artifact_id,
+            frame_index=frame,
+        )
     except (AttachmentNotFoundError, AttachmentValidationError) as exc:
         _raise_attachment_http_error(exc)
     if preview.kind == "text":
-        return {"kind": "text", "text": preview.text or ""}
+        return {
+            "kind": "text",
+            "text": preview.text or "",
+            "frame_index": preview.frame_index,
+            "frame_count": preview.frame_count,
+        }
     return FileResponse(
         path=str(preview.path),
         media_type=preview.media_type,
         filename=preview.path.name if preview.path else None,
+        headers={
+            "X-Preview-Frame": str(preview.frame_index),
+            "X-Preview-Count": str(preview.frame_count),
+            "Access-Control-Expose-Headers": "X-Preview-Frame, X-Preview-Count",
+        },
     )
 
 

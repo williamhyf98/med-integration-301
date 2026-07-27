@@ -199,7 +199,13 @@ export default function AttachmentCacheManager({ apiBase, active }) {
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(() => new Set());
   const [searchQuery, setSearchQuery] = useState('');
-  const { preview, openPreview, closePreview } = useAttachmentPreview(apiBase);
+  const {
+    preview,
+    openPreview,
+    closePreview,
+    showPrevFrame,
+    showNextFrame,
+  } = useAttachmentPreview(apiBase);
 
   const filteredSessions = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -513,7 +519,12 @@ export default function AttachmentCacheManager({ apiBase, active }) {
           </div>
         )}
       </Space>
-      <PreviewModal preview={preview} onClose={closePreview} />
+      <PreviewModal
+        preview={preview}
+        onClose={closePreview}
+        onPrevFrame={showPrevFrame}
+        onNextFrame={showNextFrame}
+      />
     </>
   );
 }

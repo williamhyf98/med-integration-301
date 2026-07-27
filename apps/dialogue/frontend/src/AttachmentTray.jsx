@@ -6,10 +6,12 @@ import {
   EyeOutlined,
   FileAddOutlined,
   FolderOpenOutlined,
+  LeftOutlined,
   LoadingOutlined,
   PaperClipOutlined,
   PictureOutlined,
   PlusOutlined,
+  RightOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import axios from 'axios';
@@ -80,7 +82,33 @@ function StatusBadge({ status }) {
   );
 }
 
-export function PreviewModal({ preview, onClose }) {
+export function PreviewModal({
+  preview,
+  onClose,
+  onPrevFrame,
+  onNextFrame,
+}) {
+  const frameCount = Math.max(1, Number(preview.frameCount) || 1);
+  const frameIndex = Math.max(0, Number(preview.frameIndex) || 0);
+  const canNavigate = preview.kind === 'image' && frameCount > 1;
+  const canPrev = canNavigate && frameIndex > 0 && !preview.loading;
+  const canNext = canNavigate && frameIndex < frameCount - 1 && !preview.loading;
+
+  useEffect(() => {
+    if (!preview.open || !canNavigate) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'ArrowLeft' && canPrev) {
+        event.preventDefault();
+        onPrevFrame?.();
+      } else if (event.key === 'ArrowRight' && canNext) {
+        event.preventDefault();
+        onNextFrame?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [preview.open, canNavigate, canPrev, canNext, onPrevFrame, onNextFrame]);
+
   return (
     <Modal
       open={preview.open}
@@ -95,51 +123,98 @@ export function PreviewModal({ preview, onClose }) {
           maxHeight: '70vh',
           overflow: 'auto',
           display: 'flex',
-          alignItems: preview.loading ? 'center' : 'stretch',
-          justifyContent: preview.loading ? 'center' : 'stretch',
+          flexDirection: 'column',
+          gap: 12,
         }}
       >
-        {preview.loading && <Spin tip="正在读取安全预览…" />}
-        {!preview.loading && preview.error && (
+        {canNavigate && (
           <div
             style={{
-              width: '100%',
-              padding: 16,
-              borderRadius: 8,
-              color: '#cf1322',
-              background: '#fff1f0',
-              whiteSpace: 'pre-wrap',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 12,
+              flexShrink: 0,
             }}
           >
-            {preview.error}
+            <Button
+              type="default"
+              icon={<LeftOutlined />}
+              disabled={!canPrev}
+              onClick={() => onPrevFrame?.()}
+              aria-label="上一帧"
+            />
+            <span
+              style={{
+                minWidth: 72,
+                textAlign: 'center',
+                fontVariantNumeric: 'tabular-nums',
+                color: 'var(--t07, #262626)',
+                fontWeight: 600,
+              }}
+            >
+              {frameIndex + 1} / {frameCount}
+            </span>
+            <Button
+              type="default"
+              icon={<RightOutlined />}
+              disabled={!canNext}
+              onClick={() => onNextFrame?.()}
+              aria-label="下一帧"
+            />
           </div>
         )}
-        {!preview.loading && !preview.error && preview.kind === 'image' && preview.imageUrl && (
-          <img
-            src={preview.imageUrl}
-            alt={preview.title}
-            style={{ display: 'block', maxWidth: '100%', maxHeight: '66vh', margin: '0 auto', objectFit: 'contain' }}
-          />
-        )}
-        {!preview.loading && !preview.error && preview.kind === 'text' && (
-          <pre
-            style={{
-              width: '100%',
-              margin: 0,
-              padding: 16,
-              borderRadius: 8,
-              background: 'var(--t11, #f5f5f5)',
-              color: 'var(--t07, #262626)',
-              whiteSpace: 'pre-wrap',
-              overflowWrap: 'anywhere',
-              fontFamily: 'Menlo, Monaco, Consolas, monospace',
-              fontSize: 13,
-              lineHeight: 1.65,
-            }}
-          >
-            {preview.text || '预览内容为空'}
-          </pre>
-        )}
+        <div
+          style={{
+            minHeight: 160,
+            flex: 1,
+            display: 'flex',
+            alignItems: preview.loading ? 'center' : 'stretch',
+            justifyContent: preview.loading ? 'center' : 'stretch',
+          }}
+        >
+          {preview.loading && <Spin tip="正在读取安全预览…" />}
+          {!preview.loading && preview.error && (
+            <div
+              style={{
+                width: '100%',
+                padding: 16,
+                borderRadius: 8,
+                color: '#cf1322',
+                background: '#fff1f0',
+                whiteSpace: 'pre-wrap',
+              }}
+            >
+              {preview.error}
+            </div>
+          )}
+          {!preview.loading && !preview.error && preview.kind === 'image' && preview.imageUrl && (
+            <img
+              src={preview.imageUrl}
+              alt={preview.title}
+              style={{ display: 'block', maxWidth: '100%', maxHeight: '66vh', margin: '0 auto', objectFit: 'contain' }}
+            />
+          )}
+          {!preview.loading && !preview.error && preview.kind === 'text' && (
+            <pre
+              style={{
+                width: '100%',
+                margin: 0,
+                padding: 16,
+                borderRadius: 8,
+                background: 'var(--t11, #f5f5f5)',
+                color: 'var(--t07, #262626)',
+                whiteSpace: 'pre-wrap',
+                overflowWrap: 'anywhere',
+                fontFamily: 'Menlo, Monaco, Consolas, monospace',
+                fontSize: 13,
+                lineHeight: 1.65,
+              }}
+            >
+              {preview.text || '预览内容为空'}
+            </pre>
+          )}
+        </div>
       </div>
     </Modal>
   );
@@ -375,7 +450,13 @@ export default function AttachmentTray({
   batches = [],
   onBatchesChange,
 }) {
-  const { preview, openPreview, closePreview } = useAttachmentPreview(apiBase);
+  const {
+    preview,
+    openPreview,
+    closePreview,
+    showPrevFrame,
+    showNextFrame,
+  } = useAttachmentPreview(apiBase);
 
   const removeBatch = (target) => {
     const targetId = target.client_id || target.batch_id;
@@ -553,7 +634,12 @@ export default function AttachmentTray({
         </div>
       )}
 
-      <PreviewModal preview={preview} onClose={closePreview} />
+      <PreviewModal
+        preview={preview}
+        onClose={closePreview}
+        onPrevFrame={showPrevFrame}
+        onNextFrame={showNextFrame}
+      />
     </>
   );
 }
@@ -616,7 +702,13 @@ function batchNeedsManifestDetails(batch) {
 }
 
 export function MessageAttachmentSummary({ attachments, apiBase }) {
-  const { preview, openPreview, closePreview } = useAttachmentPreview(apiBase);
+  const {
+    preview,
+    openPreview,
+    closePreview,
+    showPrevFrame,
+    showNextFrame,
+  } = useAttachmentPreview(apiBase);
   const normalizedBatches = useMemo(
     () => normalizeMessageBatches(attachments),
     [attachments],
@@ -765,7 +857,12 @@ export function MessageAttachmentSummary({ attachments, apiBase }) {
           </span>
         )}
       </div>
-      <PreviewModal preview={preview} onClose={closePreview} />
+      <PreviewModal
+        preview={preview}
+        onClose={closePreview}
+        onPrevFrame={showPrevFrame}
+        onNextFrame={showNextFrame}
+      />
     </>
   );
 }

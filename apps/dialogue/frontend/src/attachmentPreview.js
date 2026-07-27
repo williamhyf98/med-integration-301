@@ -62,8 +62,19 @@ export function previewKind(artifact = {}) {
   return null;
 }
 
-export function useAttachmentPreview(apiBase) {
-  const [preview, setPreview] = useState({
+export function estimatePreviewFrameCount(artifact = {}) {
+  if (previewKind(artifact) !== 'image') return 1;
+  const counts = [
+    Number(artifact.preview_frame_count),
+    Number(artifact.model_image_count),
+    Number(artifact.metadata?.selected_frames),
+    Number(artifact.metadata?.rendered_preview_pages),
+  ].filter((value) => Number.isFinite(value) && value > 0);
+  return counts.length > 0 ? Math.max(...counts) : 1;
+}
+
+function emptyPreviewState() {
+  return {
     open: false,
     loading: false,
     title: '',
@@ -71,9 +82,19 @@ export function useAttachmentPreview(apiBase) {
     text: '',
     imageUrl: '',
     error: '',
-  });
+    batchId: '',
+    artifact: null,
+    frameIndex: 0,
+    frameCount: 1,
+  };
+}
+
+export function useAttachmentPreview(apiBase) {
+  const [preview, setPreview] = useState(emptyPreviewState);
   const objectUrlRef = useRef('');
   const requestRef = useRef(0);
+  const previewRef = useRef(preview);
+  previewRef.current = preview;
 
   useEffect(() => () => {
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
@@ -92,36 +113,42 @@ export function useAttachmentPreview(apiBase) {
     setPreview((current) => ({ ...current, open: false }));
   };
 
-  const openPreview = async (batchId, artifact) => {
-    const kind = previewKind(artifact);
-    const filename = safeFilename(artifact?.filename || artifact?.name);
-    if (!kind) {
-      message.warning(`${typeLabel(artifact)} 暂无浏览器预览，请查看解析状态与警告`);
-      return;
-    }
-    if (!batchId || !artifact?.artifact_id || String(artifact.artifact_id).startsWith('local-')) {
-      message.warning('附件仍在解析，或历史记录未提供可预览标识');
-      return;
-    }
-
-    clearObjectUrl();
+  const loadFrame = async (batchId, artifact, frameIndex, {
+    open = true,
+    title,
+    kind,
+    estimatedCount,
+  } = {}) => {
+    const filename = title || safeFilename(artifact?.filename || artifact?.name);
+    const previewType = kind || previewKind(artifact) || 'image';
     const requestId = requestRef.current + 1;
     requestRef.current = requestId;
-    setPreview({
-      open: true,
+    clearObjectUrl();
+    setPreview((current) => ({
+      ...current,
+      open,
       loading: true,
       title: filename,
-      kind,
+      kind: previewType,
       text: '',
       imageUrl: '',
       error: '',
-    });
+      batchId,
+      artifact,
+      frameIndex,
+      frameCount: Math.max(
+        Number(estimatedCount) || 0,
+        Number(current.frameCount) || 0,
+        frameIndex + 1,
+        1,
+      ),
+    }));
 
     try {
-      const url = `${apiBase}/attachments/${encodeURIComponent(batchId)}/preview/${encodeURIComponent(artifact.artifact_id)}`;
+      const url = `${apiBase}/attachments/${encodeURIComponent(batchId)}/preview/${encodeURIComponent(artifact.artifact_id)}?frame=${frameIndex}`;
       const response = await fetch(url, {
         headers: {
-          Accept: kind === 'image' ? 'image/*' : 'text/plain, application/json',
+          Accept: previewType === 'image' ? 'image/*' : 'text/plain, application/json',
         },
       });
       if (!response.ok) {
@@ -131,8 +158,16 @@ export function useAttachmentPreview(apiBase) {
       }
       if (requestRef.current !== requestId) return;
 
+      const parseHeaderInt = (name) => {
+        const raw = response.headers.get(name);
+        if (raw == null || raw === '') return null;
+        const value = Number(raw);
+        return Number.isFinite(value) ? value : null;
+      };
+      const headerFrame = parseHeaderInt('X-Preview-Frame');
+      const headerCount = parseHeaderInt('X-Preview-Count');
       const contentType = String(response.headers.get('content-type') || '').toLowerCase();
-      if (contentType.startsWith('image/') || (kind === 'image' && !contentType.includes('json'))) {
+      if (contentType.startsWith('image/') || (previewType === 'image' && !contentType.includes('json'))) {
         const blob = await response.blob();
         if (requestRef.current !== requestId) return;
         const imageUrl = URL.createObjectURL(blob);
@@ -142,16 +177,26 @@ export function useAttachmentPreview(apiBase) {
           loading: false,
           kind: 'image',
           imageUrl,
+          frameIndex: headerFrame != null ? headerFrame : frameIndex,
+          frameCount: headerCount != null && headerCount > 0
+            ? headerCount
+            : Math.max(current.frameCount || 1, frameIndex + 1),
         }));
         return;
       }
 
       let text;
+      let payloadFrame = frameIndex;
+      let payloadCount = 1;
       if (contentType.includes('application/json')) {
         const payload = await response.json();
         text = typeof payload === 'string'
           ? payload
           : (payload.text ?? payload.content ?? payload.preview ?? JSON.stringify(payload, null, 2));
+        if (Number.isFinite(Number(payload?.frame_index))) payloadFrame = Number(payload.frame_index);
+        if (Number.isFinite(Number(payload?.frame_count)) && Number(payload.frame_count) > 0) {
+          payloadCount = Number(payload.frame_count);
+        }
       } else {
         text = await response.text();
       }
@@ -161,6 +206,8 @@ export function useAttachmentPreview(apiBase) {
         loading: false,
         kind: 'text',
         text: String(text || ''),
+        frameIndex: payloadFrame,
+        frameCount: payloadCount,
       }));
     } catch (error) {
       if (requestRef.current !== requestId) return;
@@ -172,5 +219,43 @@ export function useAttachmentPreview(apiBase) {
     }
   };
 
-  return { preview, openPreview, closePreview };
+  const openPreview = async (batchId, artifact) => {
+    const kind = previewKind(artifact);
+    const filename = safeFilename(artifact?.filename || artifact?.name);
+    if (!kind) {
+      message.warning(`${typeLabel(artifact)} 暂无浏览器预览，请查看解析状态与警告`);
+      return;
+    }
+    if (!batchId || !artifact?.artifact_id || String(artifact.artifact_id).startsWith('local-')) {
+      message.warning('附件仍在解析，或历史记录未提供可预览标识');
+      return;
+    }
+    await loadFrame(batchId, artifact, 0, {
+      open: true,
+      title: filename,
+      kind,
+      estimatedCount: estimatePreviewFrameCount(artifact),
+    });
+  };
+
+  const showAdjacentFrame = async (delta) => {
+    const current = previewRef.current;
+    if (!current.open || current.kind !== 'image' || !current.batchId || !current.artifact) return;
+    const nextIndex = current.frameIndex + delta;
+    if (nextIndex < 0 || nextIndex >= current.frameCount) return;
+    await loadFrame(current.batchId, current.artifact, nextIndex, {
+      open: true,
+      title: current.title,
+      kind: 'image',
+      estimatedCount: current.frameCount,
+    });
+  };
+
+  return {
+    preview,
+    openPreview,
+    closePreview,
+    showPrevFrame: () => showAdjacentFrame(-1),
+    showNextFrame: () => showAdjacentFrame(1),
+  };
 }
