@@ -23,17 +23,38 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from copy import deepcopy
 from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import uvicorn
 from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from openai import OpenAI
 from PIL import Image
+
+from ingestion import (
+    AttachmentLimitError,
+    AttachmentNotFoundError,
+    AttachmentService,
+    AttachmentValidationError,
+    IngestionConfig,
+)
+from runtime_model_registry import (
+    ModelConfigValidationError,
+    RegistryConflictError,
+    RuntimeModelRegistry,
+    apply_model_config_update,
+    generate_runtime_model_name,
+    normalize_api_base,
+    prepare_public_model_config_create,
+    validate_api_key,
+    validate_model_id,
+    validate_model_name,
+)
 
 try:
     from war_trauma_rag import get_war_trauma_rag
@@ -147,6 +168,7 @@ M3D_SERVICE_URL = os.environ.get("M3D_SERVICE_URL", "http://127.0.0.1:8200")
 M3D_SERVICE_TIMEOUT_SEC = max(30, _get_int_env("M3D_SERVICE_TIMEOUT_SEC", 300))
 RUNTIME_LOG_DIR = Path(os.environ.get("RUNTIME_LOG_DIR", str(BASE_DIR / "runtime_logs")))
 VLLM_LOG_DIR = Path(os.environ.get("VLLM_LOG_DIR", str(RUNTIME_LOG_DIR / "vllm")))
+ATTACHMENT_SERVICE = AttachmentService(IngestionConfig.from_env(backend_dir=BASE_DIR))
 
 
 def _ensure_dir(path: Path) -> Path:
@@ -179,6 +201,7 @@ def init_db():
         """CREATE TABLE IF NOT EXISTS messages
                  (id INTEGER PRIMARY KEY AUTOINCREMENT,
                   session_id TEXT, role TEXT, content TEXT, images_json TEXT,
+                  attachments_json TEXT,
                   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"""
     )
     c.execute(
@@ -218,6 +241,7 @@ def migrate_db():
         ("enable_rag", "INTEGER"),
         ("rag_sources_json", "TEXT"),
         ("task_mode", "TEXT"),
+        ("attachments_json", "TEXT"),
     ]:
         if col not in columns:
             c.execute(f"ALTER TABLE messages ADD COLUMN {col} {col_type}")
@@ -544,6 +568,7 @@ class ModelEndpoint:
     name: str
     api_base: str
     model_id: str = ""
+    api_key: str = field(default="", repr=False)
     supports_think: bool = True
     default_think: bool = True
     recommended_params_instruct: Dict[str, float] = field(default_factory=lambda: dict(QWEN35_INSTRUCT_PRESET))
@@ -573,37 +598,10 @@ class VLLMModelSpec:
     gpus: Optional[str] = None  # 兼容字段；GPU 池模式下忽略，由池统一分配
 
 
-VLLM_MODEL_SPECS: Dict[str, VLLMModelSpec] = {
-    "Qwen3.5-9B": VLLMModelSpec(
-        path="/local_data/work/MedEvalKit/Med_model/Qwen3.5-9B",
-    ),
-    "qwen3.5-9B-0410": VLLMModelSpec(
-        path="/local_data/work/MedEvalKit/Med_model/20260413",
-    ),
-    "Qwen3.5-9B-stage2-20000": VLLMModelSpec(
-        path="/local_data/work/MedEvalKit/Med_model/qwen3.5-9b-stage2-20000",
-    ),
-    "G9-V-Med-0320": VLLMModelSpec(
-        path="/fast_share/chenchi/swift-train/output/qwen3.5-9b-medical-full-alldata/v1-20260403-193041/checkpoint-4890",
-    ),
-    "G9-V-Med-0417-49000": VLLMModelSpec(
-        path="/local_data/work/MedEvalKit/Med_model/0417-49000",
-    ),
-    "0516-13000": VLLMModelSpec(
-        path="/local_data/work/models/0516-13000",
-    ),
-    "9B-burn-continue": VLLMModelSpec(
-        path="/ultrafast_share/home/vie/xr_0610_ckpt/burn",
-    ),
-    "Burn-4B": VLLMModelSpec(
-        path="/local_data/medical/models/Burn-4B",
-    ),
-    "Lingshu-32B": VLLMModelSpec(
-        path="/local_data/medical/models/Lingshu-32B",
-        tensor_parallel_size=2,  # 32B 较大，占 2 张池卡
-        gpu_memory_utilization=0.85,
-    ),
-}
+# 单模型模式：不在本进程内自起任何 vLLM。specs 置空后 vllm_manager.ensure() 对任何
+# 模型都会拒绝启动子进程，彻底消除对宿主机 conda/GPU 池路径的依赖（离线部署必需）。
+# 如需恢复多模型本地托管，按需在此登记 VLLMModelSpec 即可。
+VLLM_MODEL_SPECS: Dict[str, VLLMModelSpec] = {}
 
 
 def _port_base_url(port: int) -> str:
@@ -904,91 +902,123 @@ def _norm_base(url: str) -> str:
     return u if u.endswith("/v1") else f"{u}/v1"
 
 
+# ---------------------------------------------------------------------------
+# 单模型模式（离线/生产）：只对外暴露一个模型，全部通过 OpenAI 兼容 API 连接外部
+# vLLM，绝不在本进程内起模型。前端下拉因此只会出现这一个模型。
+#
+# 现阶段默认连接远程 122B；待 27B 权重就绪后，只需改下面三个环境变量即可切换，
+# 无需改任何其他代码：
+#   DIALOGUE_MODEL_NAME     内部/前端展示用的模型键名（也是历史记录里保存的名字）
+#   DIALOGUE_MODEL_API_BASE 外部 vLLM 的 OpenAI 兼容根地址（.../v1，可省略 /v1 后缀）
+#   DIALOGUE_MODEL_ID       vLLM /v1/models 返回、请求时实际使用的 model id
+# ---------------------------------------------------------------------------
+DIALOGUE_MODEL_NAME = os.environ.get(
+    "DIALOGUE_MODEL_NAME", "Qwen3.5-122B-A10B-stage3-16k-ckpt212"
+).strip()
+DIALOGUE_MODEL_API_BASE = _norm_base(os.environ.get(
+    "DIALOGUE_MODEL_API_BASE",
+    os.environ.get("VLLM_122B_API_BASE", "http://10.31.112.47:8000/v1"),
+))
+DIALOGUE_MODEL_ID = os.environ.get("DIALOGUE_MODEL_ID", DIALOGUE_MODEL_NAME).strip()
+
 MODELS: Dict[str, ModelEndpoint] = {
-    "qwen3.5-9B-0410": ModelEndpoint(
-        name="qwen3.5-9B-0410",
-        api_base=VLLM_API_BASE,
-        model_id="/local_data/work/MedEvalKit/Med_model/20260413",
-        recommended_max_tokens=4096,
-        recommended_max_tokens_think=4096,
-    ),
-    "Qwen3.5-9B": ModelEndpoint(
-        name="Qwen3.5-9B",
-        api_base=VLLM_API_BASE,
-        model_id="/local_data/work/MedEvalKit/Med_model/Qwen3.5-9B",
-        recommended_max_tokens=4096,
-        recommended_max_tokens_think=4096,
-    ),
-    "Qwen3.5-9B-stage2-20000": ModelEndpoint(
-        name="Qwen3.5-9B-stage2-20000",
-        api_base=VLLM_API_BASE,
-    ),
-    "G9-V-Med-0320": ModelEndpoint(
-        name="G9-V-Med-0320",
-        api_base=VLLM_API_BASE,
-    ),
-    "G9-V-Med-0417-49000": ModelEndpoint(
-        name="G9-V-Med-0417-49000",
-        api_base=VLLM_API_BASE,
-        model_id="/local_data/work/MedEvalKit/Med_model/0417-49000",
-        recommended_max_tokens=4096,
-        recommended_max_tokens_think=4096,
-    ),
-    "0516-13000": ModelEndpoint(
-        name="0516-13000",
-        api_base=VLLM_API_BASE,
-        model_id="/local_data/work/models/0516-13000",
-        recommended_max_tokens=4096,
-        recommended_max_tokens_think=4096,
-    ),
-    "9B-burn-continue": ModelEndpoint(
-        name="9B-burn-continue",
-        api_base=VLLM_API_BASE,
-        model_id="/ultrafast_share/home/vie/xr_0610_ckpt/burn",
-        recommended_max_tokens=4096,
-        recommended_max_tokens_think=4096,
-    ),
-    "Burn-4B": ModelEndpoint(
-        name="Burn-4B",
-        api_base=VLLM_API_BASE,
-        model_id="/local_data/medical/models/Burn-4B",
-        recommended_max_tokens=4096,
-        recommended_max_tokens_think=4096,
-    ),
-    "Lingshu-32B": ModelEndpoint(
-        name="Lingshu-32B",
-        api_base=VLLM_API_BASE,
-        supports_think=True,
-        default_think=False,
-    ),
-    # 远程外挂：node47:8000 当前服务的 vLLM（不占本机 GPU 池）
-    "Qwen3.5-122B-A10B-stage3-16k-ckpt212": ModelEndpoint(
-        name="Qwen3.5-122B-A10B-stage3-16k-ckpt212",
-        api_base=_norm_base(os.environ.get(
-            "VLLM_122B_API_BASE",
-            os.environ.get("VLLM_397B_API_BASE", "http://10.31.112.47:8000/v1"),
-        )),
-        model_id=os.environ.get(
-            "VLLM_122B_MODEL_ID",
-            "Qwen3.5-122B-A10B-stage3-16k-ckpt212",
-        ).strip(),
-        # 远端 max_model_len=8192，预留上下文后生成上限压低
+    DIALOGUE_MODEL_NAME: ModelEndpoint(
+        name=DIALOGUE_MODEL_NAME,
+        api_base=DIALOGUE_MODEL_API_BASE,
+        model_id=DIALOGUE_MODEL_ID,
+        # 远端上下文有限，预留后生成上限压低；think 默认关闭
         recommended_max_tokens=4096,
         recommended_max_tokens_think=4096,
         default_think=False,
-    ),
-    "Qwen3.5-397B-A17B-GPTQ-Int4": ModelEndpoint(
-        name="Qwen3.5-397B-A17B-GPTQ-Int4",
-        api_base=_norm_base(os.environ.get("VLLM_397B_API_BASE", "http://10.31.112.47:8000/v1")),
-        model_id=os.environ.get("VLLM_397B_MODEL_ID", "Qwen3.5-397B-A17B-GPTQ-Int4").strip(),
     ),
 }
-DEMO_DEFAULT_MODEL = os.environ.get("DEMO_DEFAULT_MODEL", "Qwen3.5-122B-A10B-stage3-16k-ckpt212")
+DEMO_DEFAULT_MODEL = os.environ.get("DEMO_DEFAULT_MODEL", DIALOGUE_MODEL_NAME)
 VLLM_API_KEY = os.environ.get("VLLM_API_KEY", "EMPTY")
 MODEL_DISPLAY_NAME_OVERRIDES = {
     "G9-V-Med-0417-49000": "G9-V-Med",
     "Qwen3.5-122B-A10B-stage3-16k-ckpt212": "122B-stage3-ckpt212",
 }
+
+BUILTIN_MODELS: Dict[str, ModelEndpoint] = deepcopy(MODELS)
+BUILTIN_MODEL_DISPLAY_NAME_OVERRIDES = {
+    name: MODEL_DISPLAY_NAME_OVERRIDES.get(name, cfg.name)
+    for name, cfg in BUILTIN_MODELS.items()
+}
+_registry_file_value = os.environ.get("DIALOGUE_MODEL_REGISTRY_FILE", "").strip()
+RUNTIME_MODEL_REGISTRY = RuntimeModelRegistry(
+    Path(_registry_file_value)
+    if _registry_file_value
+    else BASE_DIR / "runtime_model_registry.json"
+)
+_model_registry_state_lock = threading.RLock()
+MODEL_CONFIG_SOURCES: Dict[str, str] = {}
+
+
+def _model_endpoint_from_record(record: Dict[str, Any]) -> ModelEndpoint:
+    return ModelEndpoint(
+        name=record["name"],
+        api_base=record["api_base"],
+        model_id=record["model_id"],
+        api_key=record.get("api_key", ""),
+        supports_think=record["supports_think"],
+        default_think=record["default_think"],
+        recommended_params_instruct=deepcopy(record["recommended_params_instruct"]),
+        recommended_params_think=deepcopy(record["recommended_params_think"]),
+        recommended_max_tokens=record["recommended_max_tokens"],
+        recommended_max_tokens_think=record["recommended_max_tokens_think"],
+        benchmark_max_tokens=record["benchmark_max_tokens"],
+    )
+
+
+def _model_record_from_endpoint(
+    name: str,
+    cfg: ModelEndpoint,
+    display_name: str,
+) -> Dict[str, Any]:
+    return {
+        "name": name,
+        "display_name": display_name,
+        "api_base": cfg.api_base,
+        "model_id": cfg.model_id,
+        "api_key": cfg.api_key,
+        "supports_think": cfg.supports_think,
+        "default_think": cfg.default_think,
+        "recommended_params_instruct": deepcopy(cfg.recommended_params_instruct),
+        "recommended_params_think": deepcopy(cfg.recommended_params_think),
+        "recommended_max_tokens": cfg.recommended_max_tokens,
+        "recommended_max_tokens_think": cfg.recommended_max_tokens_think,
+        "benchmark_max_tokens": cfg.benchmark_max_tokens,
+    }
+
+
+def _build_model_registry_state() -> Tuple[
+    Dict[str, ModelEndpoint],
+    Dict[str, str],
+    Dict[str, str],
+]:
+    merged_models = deepcopy(BUILTIN_MODELS)
+    display_names = dict(BUILTIN_MODEL_DISPLAY_NAME_OVERRIDES)
+    sources = {name: "builtin" for name in BUILTIN_MODELS}
+    for name, record in RUNTIME_MODEL_REGISTRY.snapshot().items():
+        if name in VLLM_MODEL_SPECS and name not in BUILTIN_MODELS:
+            print(
+                f"[model-registry] 忽略与本地 VLLMModelSpec 重名的运行时模型 {name}",
+                flush=True,
+            )
+            continue
+        merged_models[name] = _model_endpoint_from_record(record)
+        display_names[name] = record["display_name"]
+        sources[name] = (
+            "runtime_override" if name in BUILTIN_MODELS else "runtime"
+        )
+    return merged_models, display_names, sources
+
+
+MODELS, MODEL_DISPLAY_NAME_OVERRIDES, MODEL_CONFIG_SOURCES = (
+    _build_model_registry_state()
+)
+if DEMO_DEFAULT_MODEL not in MODELS:
+    DEMO_DEFAULT_MODEL = next(iter(MODELS))
 
 
 # ---------- Runtime state ----------
@@ -1002,7 +1032,7 @@ _backend_status: Dict[str, Any] = {"current_model": None, "loading": False, "err
 _load_generation: int = 0
 
 _client_lock = threading.Lock()
-_clients: Dict[str, OpenAI] = {}
+_clients: Dict[Tuple[str, str], OpenAI] = {}
 
 
 def _set_backend_status(
@@ -1019,12 +1049,62 @@ def _set_backend_status(
             _backend_status["error"] = error
 
 
-def _get_client(api_base: str) -> OpenAI:
-    key = api_base.rstrip("/")
+def _refresh_model_registry_state() -> None:
+    global MODELS, MODEL_DISPLAY_NAME_OVERRIDES, MODEL_CONFIG_SOURCES
+    global DEMO_DEFAULT_MODEL
+
+    with _model_registry_state_lock:
+        models, display_names, sources = _build_model_registry_state()
+        if DEMO_DEFAULT_MODEL not in models:
+            DEMO_DEFAULT_MODEL = next(iter(models))
+        MODELS = models
+        MODEL_DISPLAY_NAME_OVERRIDES = display_names
+        MODEL_CONFIG_SOURCES = sources
+        with _status_lock:
+            current_model = _backend_status.get("current_model")
+            if current_model and current_model not in MODELS:
+                _backend_status["current_model"] = DEMO_DEFAULT_MODEL
+                _backend_status["loading"] = False
+                _backend_status["error"] = None
+        with _client_lock:
+            _clients.clear()
+
+
+def _public_model_config(name: str, cfg: ModelEndpoint) -> Dict[str, Any]:
+    return {
+        "name": name,
+        "internal_id": name,
+        "display_name": MODEL_DISPLAY_NAME_OVERRIDES.get(name, cfg.name),
+        "api_base": cfg.api_base,
+        "model_id": cfg.model_id,
+        "api_key_configured": bool(cfg.api_key),
+        "supports_think": cfg.supports_think,
+        "default_think": cfg.default_think,
+        "recommended_params_instruct": deepcopy(cfg.recommended_params_instruct),
+        "recommended_params_think": deepcopy(cfg.recommended_params_think),
+        "recommended_max_tokens": cfg.recommended_max_tokens,
+        "recommended_max_tokens_think": cfg.recommended_max_tokens_think,
+        "benchmark_max_tokens": cfg.benchmark_max_tokens,
+        "source": MODEL_CONFIG_SOURCES.get(name, "runtime"),
+    }
+
+
+def _effective_api_key(api_key: Optional[str]) -> str:
+    return api_key if api_key else VLLM_API_KEY
+
+
+def _get_client(api_base: str, api_key: Optional[str] = None) -> OpenAI:
+    base = api_base.rstrip("/")
+    effective_api_key = _effective_api_key(api_key)
+    key = (base, effective_api_key)
     with _client_lock:
         cli = _clients.get(key)
         if cli is None:
-            cli = OpenAI(api_key=VLLM_API_KEY, base_url=key, timeout=600)
+            cli = OpenAI(
+                api_key=effective_api_key,
+                base_url=base,
+                timeout=600,
+            )
             _clients[key] = cli
         return cli
 
@@ -1034,15 +1114,40 @@ def _fetch_model_ids_raw(port: int, timeout_sec: int = 4) -> List[str]:
     return _fetch_model_ids(f"http://127.0.0.1:{port}/v1", timeout_sec)
 
 
-def _fetch_model_ids(api_base: str, timeout_sec: int = 4) -> List[str]:
-    req = urllib.request.Request(f"{api_base.rstrip('/')}/models", method="GET")
+def _request_model_ids(
+    api_base: str,
+    timeout_sec: int = 4,
+    api_key: Optional[str] = None,
+) -> List[str]:
+    headers = {"Accept": "application/json"}
+    effective_api_key = _effective_api_key(api_key)
+    if effective_api_key:
+        headers["Authorization"] = f"Bearer {effective_api_key}"
+    req = urllib.request.Request(
+        f"{api_base.rstrip('/')}/models",
+        headers=headers,
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout_sec) as rsp:
+        if rsp.status != 200:
+            raise RuntimeError(f"/models 返回 HTTP {rsp.status}")
+        payload = json.loads(rsp.read().decode("utf-8"))
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        raise RuntimeError("/models 返回格式无效")
+    return [
+        str(item["id"])
+        for item in payload["data"]
+        if isinstance(item, dict) and item.get("id")
+    ]
+
+
+def _fetch_model_ids(
+    api_base: str,
+    timeout_sec: int = 4,
+    api_key: Optional[str] = None,
+) -> List[str]:
     try:
-        with urllib.request.urlopen(req, timeout=timeout_sec) as rsp:
-            if rsp.status != 200:
-                return []
-            payload = json.loads(rsp.read().decode("utf-8"))
-            data = payload.get("data") or []
-            return [str(it.get("id")) for it in data if isinstance(it, dict) and it.get("id")]
+        return _request_model_ids(api_base, timeout_sec, api_key)
     except Exception:
         return []
 
@@ -1052,7 +1157,7 @@ def _resolve_model_id(model_name: str, refresh: bool = False) -> str:
     preset = (cfg.model_id or "").strip()
     if preset and not refresh:
         return preset
-    ids = _fetch_model_ids(cfg.api_base)
+    ids = _fetch_model_ids(cfg.api_base, api_key=cfg.api_key)
     if not ids:
         if preset:
             return preset
@@ -1070,10 +1175,10 @@ def _resolve_model_id(model_name: str, refresh: bool = False) -> str:
 def _ensure_vllm_for_model(model_name: str) -> str:
     """确保该模型的 vLLM 已就绪。受管模型走 GPU 池管理器（已加载即复用，否则起新实例、必要时 LRU 淘汰）。返回 model_id。"""
     spec = VLLM_MODEL_SPECS.get(model_name)
-    if spec:
+    if spec and MODEL_CONFIG_SOURCES.get(model_name) != "runtime_override":
         expected_id = spec.path
         base = vllm_manager.ensure(model_name)  # 起/复用实例，并回填 MODELS[name].api_base
-        ids = _fetch_model_ids(base)
+        ids = _fetch_model_ids(base, api_key=MODELS[model_name].api_key)
         if expected_id in ids:
             MODELS[model_name].model_id = expected_id
             return expected_id
@@ -1094,6 +1199,96 @@ def pil_to_base64(img: Image.Image) -> str:
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
     return f"data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode('utf-8')}"
+
+
+def _model_image_path_to_data_url(path: Path) -> Optional[str]:
+    """校验服务端派生 PNG 后转为模型可用 data URL，不暴露文件系统路径。"""
+
+    try:
+        raw = path.read_bytes()
+        if process_image(raw) is None:
+            return None
+        return f"data:image/png;base64,{base64.b64encode(raw).decode('ascii')}"
+    except Exception:
+        return None
+
+
+def _dedupe_messages(values: List[str]) -> List[str]:
+    unique: List[str] = []
+    seen = set()
+    for value in values:
+        text = str(value)
+        if text in seen:
+            continue
+        seen.add(text)
+        unique.append(text)
+    return unique
+
+
+def _dicom_snapshot_stats(snapshots: List[dict]) -> Tuple[bool, int]:
+    has_dicom = False
+    image_count = 0
+    for batch in snapshots:
+        for artifact in batch.get("artifacts") or []:
+            if not isinstance(artifact, dict) or artifact.get("kind") != "dicom":
+                continue
+            has_dicom = True
+            try:
+                image_count += max(0, int(artifact.get("model_image_count") or 0))
+            except (TypeError, ValueError):
+                continue
+    return has_dicom, image_count
+
+
+def _append_dicom_input_note(
+    context: str,
+    *,
+    available_count: int,
+    injected_count: int,
+    total_limit: int,
+    warnings: List[str],
+    max_chars: int,
+    m3d_mode: bool,
+) -> str:
+    lines = ["【DICOM 视觉模型输入】"]
+    if m3d_mode:
+        lines.append(
+            f"附件已生成 {available_count} 张 DICOM 派生图；"
+            "M3D 3D 分支不接收 2D image_url，本次实际像素注入 0 张，"
+            "仅保留上述 DICOM 元数据与文本摘要。"
+        )
+    else:
+        lines.append(
+            f"本次聊天实际注入 DICOM 派生图 {injected_count} 张"
+            f"（manifest 可用 {available_count} 张，聊天总上限 {total_limit} 张）。"
+        )
+        if available_count > injected_count:
+            lines.append(
+                f"已有 {available_count - injected_count} 张未注入；"
+                "原因见下方 warnings（总预算截断、引用校验或派生图读取失败）。"
+            )
+    if warnings:
+        lines.append("warnings：")
+        for warning in warnings[:20]:
+            text = re.sub(r"\s+", " ", str(warning)).strip()
+            lines.append(f"- {text[:500]}")
+        if len(warnings) > 20:
+            lines.append(f"- 其余 {len(warnings) - 20} 条 warning 已省略")
+
+    note = "\n".join(lines)
+    if max_chars <= 0:
+        return ""
+    if len(note) >= max_chars:
+        return note[:max_chars]
+    if not context:
+        return note
+    combined = f"{context.rstrip()}\n\n{note}"
+    if len(combined) <= max_chars:
+        return combined
+    marker = "\n…[附件文本摘要为保留 DICOM 注入说明已截断]"
+    keep = max_chars - len(note) - len(marker) - 2
+    prefix = context[: max(0, keep)].rstrip()
+    return f"{prefix}{marker}\n\n{note}"[-max_chars:]
 
 
 def base64_to_thumbnail(data_url: str, max_size: int = 200) -> str:
@@ -1353,32 +1548,396 @@ def get_sessions():
 
 @app.get("/models")
 def get_models():
-    items = list(MODELS.items())
-    dm = DEMO_DEFAULT_MODEL if DEMO_DEFAULT_MODEL in MODELS else items[0][0]
-    items.sort(key=lambda kv: (0 if kv[0] == dm else 1, kv[0]))
-    models = []
-    for name, cfg in items:
-        models.append(
-            {
-                "name": name,
-                "path": cfg.model_id or cfg.name,
-                "display_name": MODEL_DISPLAY_NAME_OVERRIDES.get(name, cfg.name),
-                "supports_think": cfg.supports_think,
-                "default_think": cfg.default_think,
-                "recommended_params_instruct": cfg.recommended_params_instruct,
-                "recommended_params_think": cfg.recommended_params_think,
-                "recommended_max_tokens": cfg.recommended_max_tokens,
-                "recommended_max_tokens_think": cfg.recommended_max_tokens_think,
-                "benchmark_max_tokens": cfg.benchmark_max_tokens,
-            }
+    with _model_registry_state_lock:
+        items = list(MODELS.items())
+        dm = (
+            DEMO_DEFAULT_MODEL
+            if DEMO_DEFAULT_MODEL in MODELS
+            else (items[0][0] if items else None)
         )
+        items.sort(key=lambda kv: (0 if kv[0] == dm else 1, kv[0]))
+        models = []
+        for name, cfg in items:
+            models.append(
+                {
+                    "name": name,
+                    "path": cfg.model_id or cfg.name,
+                    "display_name": MODEL_DISPLAY_NAME_OVERRIDES.get(name, cfg.name),
+                    "supports_think": cfg.supports_think,
+                    "default_think": cfg.default_think,
+                    "recommended_params_instruct": cfg.recommended_params_instruct,
+                    "recommended_params_think": cfg.recommended_params_think,
+                    "recommended_max_tokens": cfg.recommended_max_tokens,
+                    "recommended_max_tokens_think": cfg.recommended_max_tokens_think,
+                    "benchmark_max_tokens": cfg.benchmark_max_tokens,
+                }
+            )
+        return {
+            "models": models,
+            "default_model": dm,
+            "vllm_external_base": None,
+            "vllm_spawn_managed": False,
+            "backend": "vllm",
+        }
+
+
+def _model_config_write_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, ModelConfigValidationError):
+        return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, RegistryConflictError):
+        return HTTPException(status_code=409, detail=str(exc))
+    return HTTPException(status_code=500, detail="模型配置持久化失败")
+
+
+def _existing_model_record(name: str) -> Optional[Dict[str, Any]]:
+    runtime_record = RUNTIME_MODEL_REGISTRY.get(name)
+    if runtime_record is not None:
+        return runtime_record
+    builtin = BUILTIN_MODELS.get(name)
+    if builtin is None:
+        return None
+    return _model_record_from_endpoint(
+        name,
+        builtin,
+        BUILTIN_MODEL_DISPLAY_NAME_OVERRIDES.get(name, builtin.name),
+    )
+
+
+def _ensure_display_name_available(
+    display_name: str,
+    *,
+    exclude_name: Optional[str] = None,
+) -> None:
+    normalized = display_name.strip().casefold()
+    for name, cfg in MODELS.items():
+        if name == exclude_name:
+            continue
+        existing_display_name = MODEL_DISPLAY_NAME_OVERRIDES.get(name, cfg.name)
+        if existing_display_name.strip().casefold() == normalized:
+            raise HTTPException(status_code=409, detail="显示名已存在")
+
+
+@app.get("/model-configs")
+def get_model_configs():
+    with _model_registry_state_lock:
+        items = list(MODELS.items())
+        items.sort(
+            key=lambda item: (
+                0 if item[0] == DEMO_DEFAULT_MODEL else 1,
+                item[0],
+            )
+        )
+        models = [_public_model_config(name, cfg) for name, cfg in items]
     return {
         "models": models,
-        "default_model": dm,
-        "vllm_external_base": None,
-        "vllm_spawn_managed": False,
-        "backend": "vllm",
+        "registry_persistence": "file",
+        "registry_file_configured": True,
     }
+
+
+@app.post("/model-configs")
+def create_model_config(payload: Any = Body(...)):
+    try:
+        config = prepare_public_model_config_create(payload)
+    except ModelConfigValidationError as exc:
+        raise _model_config_write_error(exc) from exc
+
+    with _model_registry_state_lock:
+        _ensure_display_name_available(config["display_name"])
+        for attempt in range(16):
+            name = (
+                config["name"]
+                if attempt == 0
+                else generate_runtime_model_name(config["display_name"])
+            )
+            if name in MODELS or name in VLLM_MODEL_SPECS:
+                continue
+            candidate = {**config, "name": name}
+            try:
+                RUNTIME_MODEL_REGISTRY.create(candidate)
+            except RegistryConflictError:
+                continue
+            except Exception as exc:
+                raise _model_config_write_error(exc) from exc
+            _refresh_model_registry_state()
+            return _public_model_config(name, MODELS[name])
+        raise HTTPException(
+            status_code=409,
+            detail="无法生成唯一内部模型标识，请重试",
+        )
+
+
+@app.put("/model-configs/{name}")
+def update_model_config(name: str, payload: Any = Body(...)):
+    try:
+        safe_name = validate_model_name(name)
+    except ModelConfigValidationError as exc:
+        raise _model_config_write_error(exc) from exc
+
+    with _model_registry_state_lock:
+        existing = _existing_model_record(safe_name)
+        if existing is None:
+            raise HTTPException(status_code=404, detail=f"模型 {safe_name} 不存在")
+        try:
+            updated = apply_model_config_update(
+                existing,
+                payload,
+                expected_name=safe_name,
+            )
+        except ModelConfigValidationError as exc:
+            raise _model_config_write_error(exc) from exc
+        _ensure_display_name_available(
+            updated["display_name"],
+            exclude_name=safe_name,
+        )
+        try:
+            RUNTIME_MODEL_REGISTRY.upsert(updated)
+            _refresh_model_registry_state()
+        except Exception as exc:
+            raise _model_config_write_error(exc) from exc
+        return _public_model_config(safe_name, MODELS[safe_name])
+
+
+@app.delete("/model-configs/{name}")
+def delete_model_config(name: str):
+    try:
+        safe_name = validate_model_name(name)
+    except ModelConfigValidationError as exc:
+        raise _model_config_write_error(exc) from exc
+
+    with _model_registry_state_lock:
+        runtime_record = RUNTIME_MODEL_REGISTRY.get(safe_name)
+        if safe_name in BUILTIN_MODELS:
+            if runtime_record is None:
+                raise HTTPException(status_code=400, detail="内置模型不可删除")
+            try:
+                RUNTIME_MODEL_REGISTRY.delete(safe_name)
+                _refresh_model_registry_state()
+            except Exception as exc:
+                raise _model_config_write_error(exc) from exc
+            return {
+                "status": "reset",
+                "model": _public_model_config(safe_name, MODELS[safe_name]),
+            }
+        if runtime_record is None:
+            raise HTTPException(status_code=404, detail=f"模型 {safe_name} 不存在")
+        try:
+            RUNTIME_MODEL_REGISTRY.delete(safe_name)
+            _refresh_model_registry_state()
+        except Exception as exc:
+            raise _model_config_write_error(exc) from exc
+        return {
+            "status": "deleted",
+            "name": safe_name,
+            "internal_id": safe_name,
+        }
+
+
+def _sanitize_model_test_text(
+    text: str,
+    *api_keys: Optional[str],
+) -> str:
+    sanitized = text
+    for api_key in api_keys:
+        if api_key:
+            sanitized = sanitized.replace(api_key, "[redacted]")
+    return sanitized[:512]
+
+
+@app.post("/model-configs/test")
+def test_model_config_connection(payload: Any = Body(...)):
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
+    allowed_fields = {"name", "internal_id", "api_base", "model_id", "api_key"}
+    unknown = set(payload) - allowed_fields
+    if unknown:
+        names = ", ".join(sorted(str(item) for item in unknown))
+        raise HTTPException(status_code=400, detail=f"请求体含未知字段：{names}")
+
+    identifier_fields = {"name", "internal_id"} & set(payload)
+    if identifier_fields:
+        if len(identifier_fields) != 1 or len(payload) != 1:
+            raise HTTPException(
+                status_code=400,
+                detail="按 internal_id 测试时不能同时提供其他字段",
+            )
+        try:
+            identifier_field = next(iter(identifier_fields))
+            name = validate_model_name(payload[identifier_field])
+        except ModelConfigValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        cfg = MODELS.get(name)
+        if cfg is None:
+            raise HTTPException(status_code=404, detail=f"模型 {name} 不存在")
+        api_base = cfg.api_base
+        model_id = cfg.model_id
+        api_key = cfg.api_key
+    else:
+        missing = {"api_base", "model_id"} - set(payload)
+        if missing:
+            names = ", ".join(sorted(missing))
+            raise HTTPException(status_code=400, detail=f"请求体缺少字段：{names}")
+        try:
+            api_base = normalize_api_base(payload["api_base"])
+            model_id = validate_model_id(payload["model_id"])
+            api_key = validate_api_key(payload.get("api_key"))
+        except ModelConfigValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    started = time.perf_counter()
+    effective_api_key = _effective_api_key(api_key)
+    try:
+        available_model_ids = _request_model_ids(
+            api_base,
+            timeout_sec=5,
+            api_key=api_key,
+        )
+        matched = model_id in available_model_ids
+        error = None if matched else "model_id 未出现在 /models 响应中"
+        ok = matched
+    except Exception as exc:
+        available_model_ids = []
+        matched = False
+        ok = False
+        error = _sanitize_model_test_text(
+            f"/models 请求失败：{type(exc).__name__}: {exc}",
+            api_key,
+            effective_api_key,
+        )
+    latency_ms = round((time.perf_counter() - started) * 1000, 2)
+    safe_model_ids = [
+        _sanitize_model_test_text(item, api_key, effective_api_key)
+        for item in available_model_ids
+    ]
+    return {
+        "ok": ok,
+        "latency_ms": latency_ms,
+        "available_model_ids": safe_model_ids,
+        "matched": matched,
+        "error": error,
+    }
+
+
+def _parse_string_array_field(raw: str, field_name: str) -> List[str]:
+    try:
+        value = json.loads(raw or "[]")
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail=f"{field_name} 必须是 JSON 字符串数组") from exc
+    if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+        raise HTTPException(status_code=400, detail=f"{field_name} 必须是 JSON 字符串数组")
+    return value
+
+
+def _raise_attachment_http_error(exc: Exception) -> None:
+    if isinstance(exc, AttachmentLimitError):
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    if isinstance(exc, AttachmentNotFoundError):
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if isinstance(exc, AttachmentValidationError):
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    raise exc
+
+
+_RUNTIME_ATTACHMENT_CONFIG_FIELDS = (
+    "max_file_bytes",
+    "max_batch_bytes",
+    "max_files",
+    "max_depth",
+    "max_text_chars",
+    "max_chat_summary_chars",
+    "max_chat_batches",
+    "max_dicom_frames_per_file",
+    "max_dicom_model_images",
+)
+_RUNTIME_ATTACHMENT_UPDATE_FIELDS = frozenset(
+    {"max_dicom_frames_per_file", "max_dicom_model_images"}
+)
+
+
+def _runtime_config_response(config: IngestionConfig) -> Dict[str, Any]:
+    return {
+        "attachments": {
+            field_name: getattr(config, field_name)
+            for field_name in _RUNTIME_ATTACHMENT_CONFIG_FIELDS
+        },
+        "persistence": "process_runtime",
+    }
+
+
+def _parse_runtime_config_update(payload: Any) -> Dict[str, int]:
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
+    if set(payload) != {"attachments"}:
+        raise HTTPException(
+            status_code=400,
+            detail="请求体只允许且必须包含 attachments 字段",
+        )
+
+    attachments = payload["attachments"]
+    if not isinstance(attachments, dict):
+        raise HTTPException(status_code=400, detail="attachments 必须是 JSON 对象")
+    unknown_fields = set(attachments) - _RUNTIME_ATTACHMENT_UPDATE_FIELDS
+    if unknown_fields:
+        names = ", ".join(sorted(str(item) for item in unknown_fields))
+        raise HTTPException(status_code=400, detail=f"attachments 含未知字段：{names}")
+    return dict(attachments)
+
+
+@app.get("/runtime-config")
+def get_runtime_config():
+    """返回仅在当前后端进程内生效的附件配置。"""
+
+    return _runtime_config_response(ATTACHMENT_SERVICE.get_runtime_config())
+
+
+@app.put("/runtime-config")
+def update_runtime_config(payload: Any = Body(...)):
+    """原子更新 DICOM 预算；后端重启后恢复环境变量默认值。"""
+
+    updates = _parse_runtime_config_update(payload)
+    try:
+        config = ATTACHMENT_SERVICE.update_runtime_config(**updates)
+    except AttachmentValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _runtime_config_response(config)
+
+
+@app.post("/attachments/parse")
+async def parse_attachments(
+    files: List[UploadFile] = File(...),
+    rel_paths: str = Form(...),
+):
+    relative_paths = _parse_string_array_field(rel_paths, "rel_paths")
+    try:
+        manifest = await ATTACHMENT_SERVICE.parse_uploads(files, relative_paths)
+    except (AttachmentLimitError, AttachmentValidationError) as exc:
+        _raise_attachment_http_error(exc)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"附件批次处理失败：{type(exc).__name__}") from exc
+    return manifest.to_public_dict()
+
+
+@app.get("/attachments/{batch_id}")
+def get_attachment_batch(batch_id: str):
+    try:
+        return ATTACHMENT_SERVICE.load_manifest(batch_id).to_public_dict()
+    except (AttachmentNotFoundError, AttachmentValidationError) as exc:
+        _raise_attachment_http_error(exc)
+
+
+@app.get("/attachments/{batch_id}/preview/{artifact_id}")
+def get_attachment_preview(batch_id: str, artifact_id: str):
+    try:
+        preview = ATTACHMENT_SERVICE.get_preview(batch_id, artifact_id)
+    except (AttachmentNotFoundError, AttachmentValidationError) as exc:
+        _raise_attachment_http_error(exc)
+    if preview.kind == "text":
+        return {"kind": "text", "text": preview.text or ""}
+    return FileResponse(
+        path=str(preview.path),
+        media_type=preview.media_type,
+        filename=preview.path.name if preview.path else None,
+    )
 
 
 @app.get("/history/{session_id}")
@@ -1386,7 +1945,7 @@ def get_history(session_id: str, limit: int = Query(default=100, ge=1, le=500), 
     conn = _db_connect()
     c = conn.cursor()
     c.execute(
-        "SELECT role, content, images_json, model, use_system_prompt, enable_think, enable_rag, rag_sources_json, task_mode "
+        "SELECT role, content, images_json, model, use_system_prompt, enable_think, enable_rag, rag_sources_json, task_mode, attachments_json "
         "FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT ?",
         (session_id, limit),
     )
@@ -1399,6 +1958,12 @@ def get_history(session_id: str, limit: int = Query(default=100, ge=1, le=500), 
         images = json.loads(r[2]) if r[2] else None
         if images and thumb:
             images = [base64_to_thumbnail(u) for u in images]
+        attachments = None
+        if r[9]:
+            try:
+                attachments = json.loads(r[9])
+            except Exception:
+                attachments = []
         msg = {
             "role": r[0],
             "content": r[1],
@@ -1406,6 +1971,7 @@ def get_history(session_id: str, limit: int = Query(default=100, ge=1, le=500), 
             "image": images[0] if images else None,
             "model": r[3],
             "translation": translations.get(r[1]),
+            "attachments": attachments,
         }
         if r[0] == "assistant":
             msg["use_system_prompt"] = bool(r[4]) if r[4] is not None else None
@@ -1446,10 +2012,62 @@ async def chat(
     seed: Optional[int] = Form(None),
     task_mode: str = Form("general"),
     volume_vids: str = Form(""),
+    attachment_batch_ids: str = Form("[]"),
 ):
     if model not in MODELS:
         raise HTTPException(status_code=404, detail=f"Model {model} not found")
     cfg = MODELS[model]
+    m3d_vids = _parse_volume_vids(volume_vids)
+
+    requested_batch_ids = _parse_string_array_field(attachment_batch_ids, "attachment_batch_ids")
+    attachment_config = ATTACHMENT_SERVICE.get_runtime_config()
+    try:
+        attachment_context, attachment_snapshots, _attachment_warnings = ATTACHMENT_SERVICE.build_chat_context(
+            requested_batch_ids,
+            config_snapshot=attachment_config,
+        )
+        dicom_image_paths, collection_warnings = ATTACHMENT_SERVICE.collect_model_images(
+            requested_batch_ids,
+            config_snapshot=attachment_config,
+        )
+    except (AttachmentLimitError, AttachmentNotFoundError, AttachmentValidationError) as exc:
+        _raise_attachment_http_error(exc)
+
+    has_dicom, available_dicom_images = _dicom_snapshot_stats(attachment_snapshots)
+    dicom_model_images: List[str] = []
+    image_read_warnings: List[str] = []
+    if not m3d_vids:
+        for index, image_path in enumerate(dicom_image_paths, 1):
+            data_url = _model_image_path_to_data_url(image_path)
+            if data_url:
+                dicom_model_images.append(data_url)
+            else:
+                image_read_warnings.append(
+                    f"DICOM 派生图第 {index} 张读取失败，已跳过"
+                )
+    attachment_warnings = _dedupe_messages(
+        [*_attachment_warnings, *collection_warnings, *image_read_warnings]
+    )
+    if has_dicom and m3d_vids:
+        attachment_warnings = _dedupe_messages(
+            [
+                *attachment_warnings,
+                "M3D 3D 分支不接收 2D DICOM 派生图；本次仅向 M3D 传递 DICOM 元数据和文本摘要",
+            ]
+        )
+    if has_dicom:
+        attachment_context = _append_dicom_input_note(
+            attachment_context,
+            available_count=available_dicom_images,
+            injected_count=0 if m3d_vids else len(dicom_model_images),
+            total_limit=attachment_config.max_dicom_model_images,
+            warnings=attachment_warnings,
+            max_chars=attachment_config.max_chat_summary_chars,
+            m3d_mode=bool(m3d_vids),
+        )
+    model_prompt = prompt
+    if attachment_context:
+        model_prompt = f"{prompt.rstrip()}\n\n{attachment_context}" if prompt.strip() else attachment_context
 
     # session & user msg persistence
     conn = _db_connect()
@@ -1459,16 +2077,26 @@ async def chat(
         c.execute("INSERT INTO sessions (id, title) VALUES (?, ?)", (session_id, _simple_title(prompt)))
         conn.commit()
 
-    b64_images: List[str] = []
+    direct_image_urls: List[str] = []
     for img_file in image:
         raw = await img_file.read()
         pil = process_image(raw)
         if pil is not None:
-            b64_images.append(pil_to_base64(pil))
+            direct_image_urls.append(pil_to_base64(pil))
+    model_input_images = [*direct_image_urls, *dicom_model_images]
 
+    # images_json 仅保存用户直接上传图；DICOM 派生图由 attachments_json/manifest 恢复，
+    # 避免在 SQLite 中重复持久化大体积 base64。
     c.execute(
-        "INSERT INTO messages (session_id, role, content, images_json, model) VALUES (?, ?, ?, ?, ?)",
-        (session_id, "user", prompt, json.dumps(b64_images) if b64_images else None, model),
+        "INSERT INTO messages (session_id, role, content, images_json, model, attachments_json) VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            session_id,
+            "user",
+            prompt,
+            json.dumps(direct_image_urls) if direct_image_urls else None,
+            model,
+            json.dumps(attachment_snapshots, ensure_ascii=False) if attachment_snapshots else None,
+        ),
     )
     conn.commit()
     conn.close()
@@ -1476,12 +2104,11 @@ async def chat(
     if session_id not in session_context:
         session_context[session_id] = []
     ctx = session_context[session_id]
-    ctx.append({"role": "user", "text": prompt, "images": b64_images})
+    ctx.append({"role": "user", "text": model_prompt, "images": model_input_images})
     is_first_turn = len(ctx) <= 1
-    m3d_vids = _parse_volume_vids(volume_vids)
 
     if m3d_vids:
-        m3d_question = prompt or "Please describe the findings in this 3D medical image."
+        m3d_question = model_prompt or "Please describe the findings in this 3D medical image."
         m3d_max_tokens = min(max(int(max_tokens), 64), 512)
 
         def run_m3d_once() -> str:
@@ -1497,6 +2124,15 @@ async def chat(
             def m3d_stream_gen():
                 full_text = ""
                 had_error = False
+                if attachment_warnings:
+                    yield (
+                        "data: "
+                        + json.dumps(
+                            {"attachment_warnings": attachment_warnings},
+                            ensure_ascii=False,
+                        )
+                        + "\n\n"
+                    )
                 try:
                     if not _cancel_flags.get(session_id, False):
                         full_text = run_m3d_once()
@@ -1556,7 +2192,13 @@ async def chat(
         except M3DServiceUnavailable:
             if ctx and ctx[-1].get("role") == "user":
                 ctx.pop()
-            return {"response": M3D_UNAVAILABLE_HINT, "processed_image": None, "rag_sources": [], "volume_vids": m3d_vids}
+            return {
+                "response": M3D_UNAVAILABLE_HINT,
+                "processed_image": None,
+                "rag_sources": [],
+                "volume_vids": m3d_vids,
+                "attachment_warnings": attachment_warnings,
+            }
         except Exception as e:
             if ctx and ctx[-1].get("role") == "user":
                 ctx.pop()
@@ -1584,7 +2226,13 @@ async def chat(
         ctx.append({"role": "assistant", "text": answer})
         if len(ctx) > 20:
             session_context[session_id] = ctx[-20:]
-        return {"response": answer, "processed_image": None, "rag_sources": [], "volume_vids": m3d_vids}
+        return {
+            "response": answer,
+            "processed_image": None,
+            "rag_sources": [],
+            "volume_vids": m3d_vids,
+            "attachment_warnings": attachment_warnings,
+        }
 
     _set_backend_status(loading=True, error="")
     try:
@@ -1595,7 +2243,7 @@ async def chat(
             ctx.pop()
         _set_backend_status(loading=False, error=str(e))
         raise HTTPException(status_code=500, detail=f"Resolve model failed: {e}")
-    client = _get_client(cfg.api_base)
+    client = _get_client(cfg.api_base, cfg.api_key)
 
     rag_sources: List[Dict[str, Any]] = []
     rag_description: Optional[str] = None
@@ -1609,9 +2257,9 @@ async def chat(
             raise
         try:
             query_override = None
-            if rag_describe_first and b64_images:
+            if rag_describe_first and model_input_images:
                 desc_parts: List[Dict[str, Any]] = []
-                for img_url in b64_images:
+                for img_url in model_input_images:
                     desc_parts.append({"type": "image_url", "image_url": {"url": img_url}})
                 desc_parts.append({"type": "text", "text": RAG_DESCRIBE_PROMPT})
                 desc_resp = client.chat.completions.create(
@@ -1624,8 +2272,13 @@ async def chat(
                 rag_description = (desc_resp.choices[0].message.content or "").strip()
                 if rag_description:
                     query_override = rag_description
-            rag_sources = rag.retrieve(prompt, image_urls=b64_images, top_k=rag_top_k, query_override=query_override)
-            augmented_text = rag.build_augmented_prompt(prompt, rag_sources)
+            rag_sources = rag.retrieve(
+                model_prompt,
+                image_urls=model_input_images,
+                top_k=rag_top_k,
+                query_override=query_override,
+            )
+            augmented_text = rag.build_augmented_prompt(model_prompt, rag_sources)
             model_ctx = [dict(item) for item in ctx]
             model_ctx[-1] = {**model_ctx[-1], "text": augmented_text}
         except Exception as e:
@@ -1645,7 +2298,11 @@ async def chat(
     else:
         extra_body["chat_template_kwargs"] = {"enable_thinking": True, "thinking_language": "en"}
 
-    spec = VLLM_MODEL_SPECS.get(model)
+    spec = (
+        VLLM_MODEL_SPECS.get(model)
+        if MODEL_CONFIG_SOURCES.get(model) != "runtime_override"
+        else None
+    )
     model_ctx_len = spec.max_model_len if spec else 32768
     safe_max_tokens = min(int(max_tokens), model_ctx_len - 1024)
     if safe_max_tokens < 64:
@@ -1672,11 +2329,15 @@ async def chat(
             think_open = False
             had_error = False
             try:
+                response_meta: Dict[str, Any] = {}
+                if attachment_warnings:
+                    response_meta["attachment_warnings"] = attachment_warnings
                 if enable_rag:
-                    rag_meta = {"rag_sources": rag_sources}
+                    response_meta["rag_sources"] = rag_sources
                     if rag_description:
-                        rag_meta["rag_description"] = rag_description
-                    yield f"data: {json.dumps(rag_meta, ensure_ascii=False)}\n\n"
+                        response_meta["rag_description"] = rag_description
+                if response_meta:
+                    yield f"data: {json.dumps(response_meta, ensure_ascii=False)}\n\n"
                 for chunk in client.chat.completions.create(stream=True, **create_kwargs):
                     if _cancel_flags.get(session_id, False):
                         break
@@ -1802,7 +2463,12 @@ async def chat(
     ctx.append({"role": "assistant", "text": strip_think(final)})
     if len(ctx) > 20:
         session_context[session_id] = ctx[-20:]
-    result = {"response": final, "processed_image": None, "rag_sources": rag_sources if enable_rag else []}
+    result = {
+        "response": final,
+        "processed_image": None,
+        "rag_sources": rag_sources if enable_rag else [],
+        "attachment_warnings": attachment_warnings,
+    }
     if rag_description:
         result["rag_description"] = rag_description
     return result
@@ -1850,7 +2516,8 @@ async def war_trauma_analyze(
         _set_backend_status(current_model=model_name, loading=False, error="")
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"模型不可用（需在线的多模态模型）：{e}")
-    client = _get_client(MODELS[model_name].api_base)
+    cfg = MODELS[model_name]
+    client = _get_client(cfg.api_base, cfg.api_key)
 
     def _sse(obj: Dict[str, Any]) -> str:
         return f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
@@ -2147,7 +2814,7 @@ def diagnosis_generate_plan(
         raise HTTPException(status_code=500, detail=f"Resolve model failed: {e}")
 
     cfg = MODELS[model_name]
-    client = _get_client(cfg.api_base)
+    client = _get_client(cfg.api_base, cfg.api_key)
     safe_max_tokens = max(256, min(int(max_tokens), 3000))
     try:
         resp = client.chat.completions.create(
@@ -2772,7 +3439,8 @@ async def table_ocr_endpoint(
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"当前模型不可用（需要在线的多模态模型）：{e}")
 
-    client = _get_client(MODELS[model].api_base)
+    cfg = MODELS[model]
+    client = _get_client(cfg.api_base, cfg.api_key)
     messages = table_ocr.build_ocr_messages(b64_images)
     try:
         resp = client.chat.completions.create(
@@ -2917,11 +3585,17 @@ async def model_load(model: str = Form(...)):
     if model not in MODELS:
         raise HTTPException(status_code=404, detail=f"Model {model} not found")
 
-    if model in VLLM_MODEL_SPECS:
+    if (
+        model in VLLM_MODEL_SPECS
+        and MODEL_CONFIG_SOURCES.get(model) != "runtime_override"
+    ):
         expected_id = VLLM_MODEL_SPECS[model].path
         # 已在池中加载且健康 → 直接复用（刷新 LRU），不重启
         ep = vllm_manager.endpoint_for(model)
-        if ep and expected_id in _fetch_model_ids(ep):
+        if ep and expected_id in _fetch_model_ids(
+            ep,
+            api_key=MODELS[model].api_key,
+        ):
             try:
                 vllm_manager.ensure(model)  # 刷新 last_used + 回填 api_base
             except Exception:
@@ -3005,7 +3679,10 @@ def _startup_default_model():
     if _default not in MODELS:
         _set_backend_status(current_model=None, loading=False, error=f"Default model {_default} not found")
         return
-    if _default in VLLM_MODEL_SPECS:
+    if (
+        _default in VLLM_MODEL_SPECS
+        and MODEL_CONFIG_SOURCES.get(_default) != "runtime_override"
+    ):
         # 非阻塞：后端 HTTP 立即可用，默认模型在后台加载到 GPU 池
         _set_backend_status(current_model=_default, loading=True, error="")
 
@@ -3030,8 +3707,6 @@ def _on_shutdown():
 
 
 # ---------- Eval compare page ----------
-from fastapi.responses import FileResponse
-
 COMPARE_PAGE = BASE_DIR / "compare.html"
 
 
@@ -3137,11 +3812,13 @@ def translate_text(text: str = Form(...)):
     if cached:
         return {"translation": cached, "cached": True}
 
+    # 单模型模式：翻译复用默认（唯一）模型，而非已下线的本地 Qwen3.5-9B。
     try:
-        model_id = _ensure_vllm_for_model("Qwen3.5-9B")
+        model_id = _ensure_vllm_for_model(DEMO_DEFAULT_MODEL)
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"翻译模型不可用：{e}")
-    client = _get_client(MODELS["Qwen3.5-9B"].api_base)
+    cfg = MODELS[DEMO_DEFAULT_MODEL]
+    client = _get_client(cfg.api_base, cfg.api_key)
     try:
         resp = client.chat.completions.create(
             model=model_id,
@@ -3200,7 +3877,8 @@ def rerun_case(case_index: int = Form(...)):
         except Exception as e:
             results[model_name] = f"[模型不可用] {e}"
             continue
-        client = _get_client(MODELS[model_name].api_base)
+        cfg = MODELS[model_name]
+        client = _get_client(cfg.api_base, cfg.api_key)
         try:
             messages = [{"role": "user", "content": prompt_text}]
             if image_message_content is not None:

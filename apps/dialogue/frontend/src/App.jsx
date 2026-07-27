@@ -1,12 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Layout, Input, Button, List, Avatar, Upload, message, 
-  Typography, Card, Dropdown, Modal, Image // <--- 添加 Image
+import {
+  Layout, Input, List, Avatar, message,
+  Typography, Dropdown, Modal, Image, Select // <--- 添加 Image
 } from 'antd';
 import { 
   PlusOutlined, ArrowUpOutlined, UserOutlined, RobotOutlined, 
-  PaperClipOutlined, MoreOutlined, EditOutlined, DeleteOutlined,
-  CompassOutlined, CloseCircleFilled, CopyOutlined
+  MoreOutlined, EditOutlined, DeleteOutlined,
+  CompassOutlined, CloseCircleFilled, CopyOutlined, SettingOutlined
 } from '@ant-design/icons';
 import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
@@ -15,9 +15,22 @@ import remarkGfm from 'remark-gfm';
 import TableDigitizer from './TableDigitizer.jsx';
 import Gallery3D, { SliceViewer } from './Gallery3D.jsx';
 import { Slideshow3D, Picker3D } from './MedSlideshow.jsx';
+import AttachmentTray, {
+  MessageAttachmentSummary,
+  UnifiedInputButton,
+} from './AttachmentTray.jsx';
+import {
+  collectDroppedFiles,
+  getClipboardFileEntries,
+  isImageFile,
+  isSupportedAttachmentFile,
+  sanitizeWarning,
+  uploadAttachmentFiles,
+} from './attachmentUpload.js';
 import useThemePreference from './hooks/useThemePreference';
 import BrandWordmark from './components/BrandWordmark';
 import SidebarMark from './components/SidebarMark';
+import SystemConfigDrawer from './SystemConfigDrawer.jsx';
 import {
   THEME_OPTIONS,
   DIALOGUE_SYSTEM_NAME,
@@ -95,11 +108,11 @@ const MODEL_NAME_ALIAS = {
   'G9-V-Med-0320': 'G9-V-Med',
   'med-mas': 'G9-V-Med',
 };
-
-/** 页面展示用模型名：统一为 G9-V-Med（内部仍用真实 model id 请求后端） */
-function aliasModelName(name) {
+/** 页面展示用模型名：后端显示名优先，其次使用已知别名，最后保留真实名称。 */
+function aliasModelName(name, models = []) {
   if (!name) return '';
-  return MODEL_NAME_ALIAS[name] || 'G9-V-Med';
+  const modelInfo = models.find((model) => model?.name === name);
+  return modelInfo?.display_name || MODEL_NAME_ALIAS[name] || name;
 }
 
 const FALLBACK_INSTRUCT_PRESET = {
@@ -129,6 +142,13 @@ const FALLBACK_MAX_TOKENS_THINK = 131072;
 function safeNumber(value, fallback) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function markdownElementProps(props, omitInline = false) {
+  const elementProps = { ...props };
+  delete elementProps.node;
+  if (omitInline) delete elementProps.inline;
+  return elementProps;
 }
 
 
@@ -720,8 +740,7 @@ const styles = {
 
   taskTabsBar: {
     display: 'flex',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    alignItems: 'center',
     gap: 8,
     padding: '6px 2px 8px',
     marginLeft: '-4px',
@@ -738,51 +757,6 @@ const styles = {
     minWidth: 0,
     paddingTop: 2,
   },
-  taskTabsTools: {
-    display: 'flex',
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    flexShrink: 0,
-  },
-  taskTabsChecks: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'flex-end',
-    gap: 3,
-    minWidth: 0,
-  },
-  taskTabsToolsRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'nowrap',
-  },
-  taskTabsHint: {
-    fontSize: 10.5,
-    color: 'var(--t04)',
-    lineHeight: 1.35,
-    textAlign: 'right',
-    whiteSpace: 'nowrap',
-  },
-  promptEditBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    height: 30,
-    padding: '0 10px',
-    borderRadius: 8,
-    border: '1px solid var(--brand-line)',
-    background: 'var(--brand-soft)',
-    color: 'var(--brand-ink)',
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: 'pointer',
-    flexShrink: 0,
-    whiteSpace: 'nowrap',
-    lineHeight: 1,
-  },
   composerCheck: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -792,44 +766,6 @@ const styles = {
     cursor: 'pointer',
     userSelect: 'none',
     whiteSpace: 'nowrap',
-  },
-  composerPopWrap: {
-    position: 'relative',
-    display: 'inline-flex',
-    alignItems: 'center',
-  },
-  composerPopBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
-    height: 32,
-    padding: '0 10px',
-    borderRadius: 8,
-    border: '1px solid var(--t08)',
-    background: 'var(--t11)',
-    color: 'var(--t21)',
-    fontSize: 12,
-    fontWeight: 600,
-    cursor: 'pointer',
-    maxWidth: 168,
-  },
-  composerPopPanel: {
-    position: 'absolute',
-    bottom: 'calc(100% + 8px)',
-    right: 0,
-    zIndex: 30,
-    width: 280,
-    maxHeight: 320,
-    overflowY: 'auto',
-    padding: '10px 12px',
-    borderRadius: 12,
-    border: '1px solid var(--t08)',
-    background: 'var(--surface-card)',
-    boxShadow: 'var(--shadow), 0 16px 40px color-mix(in srgb, var(--t10) 16%, transparent)',
-  },
-  composerPopPanelWide: {
-    width: 300,
-    maxHeight: 380,
   },
   taskTab: {
     display: 'inline-flex',
@@ -919,17 +855,6 @@ const styles = {
     justifyContent: 'space-between',
     alignItems: 'center'
   },
-  
-  // 底部工具按钮
-  toolBtn: {
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-    width: '32px', height: '32px',
-    borderRadius: '50%',
-    color: 'var(--t22)',
-    cursor: 'pointer',
-    transition: 'background 0.2s',
-    border: 'none', background: 'transparent'
-  },
 
   actionTag: {
     display: 'inline-flex', alignItems: 'center', gap: '6px',
@@ -954,7 +879,7 @@ const styles = {
 
   // 气泡样式（与输入框同宽：占满 720 对话轨）
   bubbleUser: { 
-    background: 'color-mix(in srgb, var(--brand-soft) 70%, var(--t11))', padding: '12px 18px', borderRadius: '18px', 
+    background: 'var(--surface-card)', padding: '12px 18px', borderRadius: '18px',
     borderBottomRightRadius: '4px', width: '100%', maxWidth: '100%', boxSizing: 'border-box',
     color: 'var(--t07)', fontSize: '15px',
     border: '1px solid var(--brand-line)',
@@ -989,20 +914,21 @@ const App = () => {
   const [inputVal, setInputVal] = useState('');
   const [loading, setLoading] = useState(false);
   const [fileList, setFileList] = useState([]); // 存储上传的文件对象
+  const [attachmentBatches, setAttachmentBatches] = useState([]); // 本轮多源资料解析批次
   const [isDragging, setIsDragging] = useState(false); // 拖拽状态
   const [availableModels, setAvailableModels] = useState([]); // 可用模型列表
+  const availableModelsRef = useRef([]);
   const [selectedModel, setSelectedModel] = useState('G9-V-Med-0417-49000'); // 当前选择的模型
   const [useSystemPrompt, setUseSystemPrompt] = useState(true); // System Prompt 开关：默认开启证据化卡片 prompt
   const [enableThink, setEnableThink] = useState(false); // Think 模式开关
   const [enableRag, setEnableRag] = useState(false); // 战创伤 RAG 开关，仅 5177 实验入口显示
-  const [ragTopK, setRagTopK] = useState(3);
-  const [ragCorpus, setRagCorpus] = useState('war_trauma'); // 当前选中的 RAG 语料库
-  const [ragCorpora, setRagCorpora] = useState([]); // 后端 /rag/corpora 返回的语料库列表
+  const [ragTopK] = useState(3);
+  const [ragCorpus] = useState('war_trauma'); // 当前选中的 RAG 语料库
+  const [, setRagCorpora] = useState([]); // 后端 /rag/corpora 返回的语料库列表
   const [taskModes, setTaskModes] = useState([]); // 后端 /task-modes 返回的模式列表
   const [taskMode, setTaskMode] = useState('general'); // 当前选中的任务模式
   const [systemPromptText, setSystemPromptText] = useState('');
-  const [showPromptEditor, setShowPromptEditor] = useState(false);
-  const [promptSaving, setPromptSaving] = useState(false);
+  const [showSystemConfig, setShowSystemConfig] = useState(false);
   const [temperature, setTemperature] = useState(0.7);
   const [topP, setTopP] = useState(0.8);
   const [topK, setTopK] = useState(20);
@@ -1011,8 +937,6 @@ const App = () => {
   const [frequencyPenalty, setFrequencyPenalty] = useState(0.0);
   const [repetitionPenalty, setRepetitionPenalty] = useState(1.0);
   const [maxTokens, setMaxTokens] = useState(FALLBACK_MAX_TOKENS);
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [showModelPicker, setShowModelPicker] = useState(false);
   const [stoppingThink, setStoppingThink] = useState(false);
   const [modelLoading, setModelLoading] = useState(false);
   const [translationCache, setTranslationCache] = useState({});
@@ -1026,10 +950,28 @@ const App = () => {
 
   const currentSession = sessions.find(s => s.id === activeSessionId) || sessions[0] || { msgs: [] };
   const selectedModelInfo = availableModels.find(m => m.name === selectedModel);
-  const benchmarkMaxTokens = Math.max(
-    64,
-    Math.floor(safeNumber(selectedModelInfo?.benchmark_max_tokens, 81920))
+  const attachmentParsing = attachmentBatches.some(
+    batch => batch.phase === 'uploading' || batch.phase === 'parsing'
   );
+  const readyAttachmentBatches = attachmentBatches.filter(
+    batch => (
+      batch.phase === 'ready'
+      && batch.batch_id
+      && (batch.artifacts || []).some(artifact => (
+        artifact.included !== false
+        && !['failed', 'error', 'invalid'].includes(String(artifact.status || '').toLowerCase())
+      ))
+    )
+  );
+  const hasSelectedVolume = batch3d.some(item => item?.vid);
+  const composerCanSend = !modelLoading
+    && !attachmentParsing
+    && Boolean(
+      inputVal.trim()
+      || fileList.length > 0
+      || hasSelectedVolume
+      || readyAttachmentBatches.length > 0
+    );
   const chatContainerRef = useRef(null);
   const textAreaRef = useRef(null);
   const abortControllerRef = useRef(null);
@@ -1066,7 +1008,11 @@ const App = () => {
         openMedMasApp();
         return;
       }
-    } catch (_) {}
+    } catch {
+      // 忽略无效的页面查询参数，继续加载默认对话页。
+    }
+    // 初始化请求与深链处理只需在首次挂载时执行。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const FALLBACK_TASK_MODES = [
@@ -1156,22 +1102,22 @@ const App = () => {
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           components={{
-            h1: ({ node, ...props }) => <h1 style={{ margin: '12px 0 6px 0', fontWeight: 700, fontSize: '20px', borderBottom: '1px solid #dbeafe', paddingBottom: '4px' }} {...props} />,
-            h2: ({ node, ...props }) => <h2 style={{ margin: '10px 0 4px 0', fontWeight: 700, fontSize: '17px' }} {...props} />,
-            h3: ({ node, ...props }) => <h3 style={{ margin: '8px 0 4px 0', fontWeight: 600, fontSize: '15px' }} {...props} />,
-            strong: ({ node, ...props }) => <strong style={{ fontWeight: 600 }} {...props} />,
-            p: ({ node, ...props }) => <p style={{ margin: '4px 0', lineHeight: '1.75' }} {...props} />,
-            ul: ({ node, ...props }) => <ul style={{ margin: '4px 0', paddingLeft: '1.5em' }} {...props} />,
-            ol: ({ node, ...props }) => <ol style={{ margin: '4px 0', paddingLeft: '1.5em' }} {...props} />,
-            li: ({ node, ...props }) => <li style={{ margin: '2px 0', lineHeight: '1.7' }} {...props} />,
-            hr: ({ node, ...props }) => <hr style={{ border: 'none', borderTop: '1px solid #dbeafe', margin: '8px 0' }} {...props} />,
-            blockquote: ({ node, ...props }) => <blockquote style={{ margin: '6px 0', paddingLeft: '10px', borderLeft: '3px solid #93b5e0', color: '#555' }} {...props} />,
-            code: ({ node, inline, ...props }) => inline
-              ? <code style={{ background: '#e8f0fe', padding: '1px 5px', borderRadius: '3px', fontSize: '0.9em' }} {...props} />
-              : <code style={{ display: 'block', background: '#e8f0fe', padding: '8px 12px', borderRadius: '4px', fontSize: '0.9em', overflowX: 'auto', lineHeight: '1.5', margin: '6px 0' }} {...props} />,
-            table: ({ node, ...props }) => <div style={{ overflowX: 'auto', margin: '6px 0' }}><table style={{ borderCollapse: 'collapse', width: '100%', fontSize: '13px' }} {...props} /></div>,
-            th: ({ node, ...props }) => <th style={{ border: '1px solid #dbeafe', padding: '6px 10px', background: '#eef4ff', fontWeight: 600, textAlign: 'left' }} {...props} />,
-            td: ({ node, ...props }) => <td style={{ border: '1px solid #dbeafe', padding: '6px 10px' }} {...props} />,
+            h1: (props) => <h1 style={{ margin: '12px 0 6px 0', fontWeight: 700, fontSize: '20px', borderBottom: '1px solid #dbeafe', paddingBottom: '4px' }} {...markdownElementProps(props)} />,
+            h2: (props) => <h2 style={{ margin: '10px 0 4px 0', fontWeight: 700, fontSize: '17px' }} {...markdownElementProps(props)} />,
+            h3: (props) => <h3 style={{ margin: '8px 0 4px 0', fontWeight: 600, fontSize: '15px' }} {...markdownElementProps(props)} />,
+            strong: (props) => <strong style={{ fontWeight: 600 }} {...markdownElementProps(props)} />,
+            p: (props) => <p style={{ margin: '4px 0', lineHeight: '1.75' }} {...markdownElementProps(props)} />,
+            ul: (props) => <ul style={{ margin: '4px 0', paddingLeft: '1.5em' }} {...markdownElementProps(props)} />,
+            ol: (props) => <ol style={{ margin: '4px 0', paddingLeft: '1.5em' }} {...markdownElementProps(props)} />,
+            li: (props) => <li style={{ margin: '2px 0', lineHeight: '1.7' }} {...markdownElementProps(props)} />,
+            hr: (props) => <hr style={{ border: 'none', borderTop: '1px solid #dbeafe', margin: '8px 0' }} {...markdownElementProps(props)} />,
+            blockquote: (props) => <blockquote style={{ margin: '6px 0', paddingLeft: '10px', borderLeft: '3px solid #93b5e0', color: '#555' }} {...markdownElementProps(props)} />,
+            code: (props) => props.inline
+              ? <code style={{ background: '#e8f0fe', padding: '1px 5px', borderRadius: '3px', fontSize: '0.9em' }} {...markdownElementProps(props, true)} />
+              : <code style={{ display: 'block', background: '#e8f0fe', padding: '8px 12px', borderRadius: '4px', fontSize: '0.9em', overflowX: 'auto', lineHeight: '1.5', margin: '6px 0' }} {...markdownElementProps(props, true)} />,
+            table: (props) => <div style={{ overflowX: 'auto', margin: '6px 0' }}><table style={{ borderCollapse: 'collapse', width: '100%', fontSize: '13px' }} {...markdownElementProps(props)} /></div>,
+            th: (props) => <th style={{ border: '1px solid #dbeafe', padding: '6px 10px', background: '#eef4ff', fontWeight: 600, textAlign: 'left' }} {...markdownElementProps(props)} />,
+            td: (props) => <td style={{ border: '1px solid #dbeafe', padding: '6px 10px' }} {...markdownElementProps(props)} />,
           }}
         >
           {fixCJKBoldParsing(optimizeBlankLines(formatCardHeaders(replaceBoxedWithBold(translated))))}
@@ -1218,6 +1164,33 @@ const App = () => {
     setMaxTokens(Math.max(64, Math.floor(safeNumber(preset.max_tokens, FALLBACK_MAX_TOKENS))));
   };
 
+  const handleThinkChange = (enabled) => {
+    const nextEnabled = Boolean(enabled && selectedModelInfo?.supports_think);
+    setEnableThink(nextEnabled);
+    applyModelSamplingPreset(selectedModelInfo, nextEnabled);
+  };
+
+  const handleSamplingParamChange = (key, value) => {
+    switch (key) {
+      case 'temperature': setTemperature(value); break;
+      case 'topP': setTopP(value); break;
+      case 'topK': setTopK(Math.max(1, Math.floor(value))); break;
+      case 'minP': setMinP(value); break;
+      case 'presencePenalty': setPresencePenalty(value); break;
+      case 'frequencyPenalty': setFrequencyPenalty(value); break;
+      case 'repetitionPenalty': setRepetitionPenalty(value); break;
+      case 'maxTokens': setMaxTokens(Math.max(64, Math.floor(value))); break;
+      default: break;
+    }
+  };
+
+  const handleRestoreModelDefaults = () => {
+    applyModelSamplingPreset(
+      selectedModelInfo,
+      Boolean(enableThink && selectedModelInfo?.supports_think),
+    );
+  };
+
   // 初始化 activeSessionId
   // useEffect(() => {
   //   if (sessions.length > 0 && !activeSessionId) {
@@ -1237,8 +1210,12 @@ const App = () => {
     }
   };
 
+  const openSystemConfig = async () => {
+    await fetchSystemPrompt(taskMode);
+    setShowSystemConfig(true);
+  };
+
   const saveSystemPrompt = async () => {
-    setPromptSaving(true);
     try {
       const formData = new URLSearchParams();
       formData.append('prompt', systemPromptText);
@@ -1246,12 +1223,9 @@ const App = () => {
       if (taskMode) formData.append('task_mode', taskMode);
       await axios.put(`${API_BASE}/system-prompt`, formData);
       message.success(`System Prompt 已保存（任务：${taskModes.find(m => m.id === taskMode)?.label || taskMode}）`);
-      setShowPromptEditor(false);
     } catch (e) {
       console.error("保存 System Prompt 失败", e);
       message.error('保存失败，请检查后端连接');
-    } finally {
-      setPromptSaving(false);
     }
   };
 
@@ -1280,11 +1254,25 @@ const App = () => {
             modelPollRef.current = null;
             message.error('模型加载失败: ' + st.data.error);
           }
-        } catch {}
+        } catch {
+          // 轮询期间的瞬时请求错误交由下一轮重试。
+        }
       }, 3000);
-    } catch (e) {
+    } catch {
       setModelLoading(false);
     }
+  };
+
+  const handleModelSelect = async (modelName) => {
+    const modelInfo = availableModelsRef.current.find((model) => model.name === modelName);
+    if (!modelInfo) {
+      message.error('未找到所选模型配置');
+      return;
+    }
+    setSelectedModel(modelName);
+    setEnableThink(false);
+    applyModelSamplingPreset(modelInfo, false);
+    await preloadModel(modelName);
   };
 
   useEffect(() => {
@@ -1294,28 +1282,36 @@ const App = () => {
   // 获取可用模型列表（从后端 GET /models；失败时用备用列表并提示）
   const fetchAvailableModels = async () => {
     const apiHost = `${API_BASE}/models`;
+    const hadAvailableModels = availableModelsRef.current.length > 0;
     try {
       const res = await axios.get(apiHost);
       if (res.data && res.data.models && res.data.models.length > 0) {
         const models = res.data.models
-          .map((m) => ({ ...m, display_name: aliasModelName(m.name) }));
+          .map((m) => ({
+            ...m,
+            display_name: m.display_name || MODEL_NAME_ALIAS[m.name] || m.name,
+          }));
         if (models.length === 0) {
           throw new Error('No visible models');
         }
+        availableModelsRef.current = models;
         setAvailableModels(models);
         const dm = res.data.default_model;
         const names = models.map((m) => m.name);
         // 默认优先远程 122B（node47:8000，不占本机 GPU，启动秒级就绪）；后端 default_model / 列表首项兜底
         const REMOTE_122B = 'Qwen3.5-122B-A10B-stage3-16k-ckpt212';
         const preferredDefault = REMOTE_122B;
-        const pick = names.includes(preferredDefault)
+        const defaultPick = names.includes(preferredDefault)
           ? preferredDefault
           : (dm && names.includes(dm) ? dm : models[0].name);
-        const pickedInfo = models.find((m) => m.name === pick);
-        setSelectedModel(pick);
-        setEnableThink(false);
-        applyModelSamplingPreset(pickedInfo, false);
-        preloadModel(pick);
+        const pick = hadAvailableModels && names.includes(selectedModel)
+          ? selectedModel
+          : defaultPick;
+        if (!hadAvailableModels || pick !== selectedModel) {
+          await handleModelSelect(pick);
+        } else if (!models.find((model) => model.name === pick)?.supports_think) {
+          setEnableThink(false);
+        }
         return;
       }
     } catch (e) {
@@ -1340,11 +1336,15 @@ const App = () => {
       { ...fallbackModelBase, name: 'Qwen3.5-9B', display_name: 'G9-V-Med' },
       { ...fallbackModelBase, name: 'Qwen3.5-122B-A10B-stage3-16k-ckpt212', display_name: 'G9-V-Med', recommended_max_tokens: 4096, recommended_max_tokens_think: 4096 },
     ];
+    availableModelsRef.current = fallbackModels;
     setAvailableModels(fallbackModels);
     const firstModel = fallbackModels.find((m) => m.name === 'Qwen3.5-122B-A10B-stage3-16k-ckpt212') || fallbackModels[0];
-    setSelectedModel(firstModel.name);
-    setEnableThink(false);
-    applyModelSamplingPreset(firstModel, false);
+    const pick = hadAvailableModels && fallbackModels.some((model) => model.name === selectedModel)
+      ? selectedModel
+      : firstModel.name;
+    if (!hadAvailableModels || pick !== selectedModel) {
+      await handleModelSelect(pick);
+    }
   };
 
   const fetchSessions = async () => {
@@ -1366,6 +1366,7 @@ const App = () => {
         });
         if (!activeSessionId || !data.some((s) => s.id === activeSessionId)) {
           setActiveSessionId(data[0].id);
+          setAttachmentBatches([]);
           fetchHistory(data[0].id);
         }
       } else {
@@ -1447,6 +1448,7 @@ const App = () => {
     setSessions([{ id: newId, title: `${CHAT_SESSION_PREFIX} 新对话`, msgs: [] }, ...sessions]);
     setActiveSessionId(newId);
     setFileList([]);
+    setAttachmentBatches([]);
     if(textAreaRef.current) textAreaRef.current.focus();
   };
 
@@ -1455,12 +1457,38 @@ const App = () => {
       message.warning('请先新建对话');
       return;
     }
+    if (attachmentParsing) {
+      message.warning('多源资料仍在上传或解析，请等待完成后再发送');
+      return;
+    }
     const volumeIdsToSend = batch3d.filter(item => item?.vid).map(item => item.vid);
-    const promptToSend = inputVal.trim() || (volumeIdsToSend.length > 0 ? '请分析这份3D医学影像' : '');
+    const attachmentBatchIds = readyAttachmentBatches.map(batch => batch.batch_id);
+    const promptToSend = inputVal.trim()
+      || (volumeIdsToSend.length > 0
+        ? '请分析这份3D医学影像'
+        : (attachmentBatchIds.length > 0 ? '请结合本轮多源资料进行分析' : ''));
     if (!promptToSend && fileList.length === 0) return;
 
     // 复制当前的文件列表，用于本次请求；之后立即清空预览
     const filesToSend = [...fileList];
+    const attachmentsToDisplay = readyAttachmentBatches.map(batch => ({
+      batch_id: batch.batch_id,
+      artifacts: (batch.artifacts || []).map(artifact => ({
+        artifact_id: artifact.artifact_id,
+        filename: artifact.filename,
+        relative_path: artifact.relative_path,
+        kind: artifact.kind,
+        subtype: artifact.subtype,
+        preview_kind: artifact.preview_kind,
+        preview_url: artifact.preview_url,
+        metadata: artifact.metadata,
+        status: artifact.status,
+        included: artifact.included,
+        byte_size: artifact.byte_size,
+        warnings: artifact.warnings,
+        model_image_count: artifact.model_image_count,
+      })),
+    }));
 
     const userMsg = {
       role: 'user',
@@ -1474,6 +1502,7 @@ const App = () => {
         if (f.originFileObj) return URL.createObjectURL(f.originFileObj);
         return null;
       }).filter(Boolean),
+      attachments: attachmentsToDisplay,
     };
 
     const isFirstTurn = currentSession.msgs.length === 0;
@@ -1516,6 +1545,9 @@ const App = () => {
     formData.append('task_mode', taskMode || 'general');
     if (volumeIdsToSend.length > 0) {
       formData.append('volume_vids', JSON.stringify(volumeIdsToSend));
+    }
+    if (attachmentBatchIds.length > 0) {
+      formData.append('attachment_batch_ids', JSON.stringify(attachmentBatchIds));
     }
     filesToSend.forEach((file) => {
         if (file?.originFileObj) {
@@ -1588,7 +1620,9 @@ const App = () => {
                 return { ...s, msgs };
               }));
             }
-          } catch (_) {}
+          } catch {
+            // 忽略单条格式异常的流式事件，继续处理后续事件。
+          }
         }
       }
 
@@ -1598,10 +1632,11 @@ const App = () => {
         msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: fullContent, isStreaming: false };
         return { ...s, msgs };
       }));
+      setAttachmentBatches([]);
 
       if (isFirstTurn) {
         try {
-          const visibleTitle = `${CHAT_SESSION_PREFIX} ${inputVal.slice(0, 10) || "图片对话"}`;
+          const visibleTitle = `${CHAT_SESSION_PREFIX} ${promptToSend.slice(0, 10) || "图片对话"}`;
           const renameForm = new FormData();
           renameForm.append('new_title', visibleTitle);
           await axios.put(`${API_BASE}/session/${activeSessionId}/rename`, renameForm);
@@ -1644,7 +1679,9 @@ const App = () => {
     if (activeSessionId) {
       try {
         await axios.post(`${API_BASE}/chat/stop/${activeSessionId}`);
-      } catch (_) {}
+      } catch {
+        // 终止请求为尽力而为，本地 AbortController 已先行停止响应。
+      }
     }
   };
 
@@ -1729,11 +1766,12 @@ const App = () => {
            setSessions(newSessions);
            if (id === activeSessionId && newSessions.length > 0) {
                setActiveSessionId(newSessions[0].id);
+               setAttachmentBatches([]);
                fetchHistory(newSessions[0].id);
            } else if (newSessions.length === 0) {
                handleNewChat();
            }
-        } catch(e) { message.error('删除失败'); }
+        } catch { message.error('删除失败'); }
       }
     });
   };
@@ -1794,55 +1832,103 @@ const App = () => {
     setIsDragging(false);
   };
 
-  // 3. 放下文件 (支持多张)
-  const handleDrop = (e) => {
+  const appendImageEntries = (entries, source) => {
+    const pastedAt = Date.now();
+    const newFiles = entries.map(({ file }, index) => {
+      const extension = String(file.type || '').split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+      return {
+        uid: uuidv4(),
+        name: source === 'paste'
+          ? `pasted-image-${pastedAt}-${index}.${extension}`
+          : file.name,
+        status: 'done',
+        originFileObj: file,
+      };
+    });
+    if (newFiles.length > 0) {
+      setFileList((current) => [...current, ...newFiles]);
+    }
+  };
+
+  const showCollectionWarnings = (warnings) => {
+    const uniqueWarnings = [...new Set((warnings || []).filter(Boolean))];
+    if (uniqueWarnings.length > 0) message.warning(uniqueWarnings.join('；'));
+  };
+
+  // 3. 放下文件：纯图片保持视觉输入，目录或支持的非图片整批进入多源解析
+  const handleDrop = async (e) => {
     e.preventDefault();
     setIsDragging(false);
-    const files = [...e.dataTransfer.files];
-    
-    // 过滤出图片文件
-    const imageFiles = files.filter(file => file.type.startsWith('image/'));
-    
-    if (imageFiles.length === 0) {
-      if (files.length > 0) message.warning('仅支持图片文件');
+    const dataTransfer = e.dataTransfer;
+
+    try {
+      const {
+        files: droppedEntries,
+        hasDirectory,
+        warnings,
+      } = await collectDroppedFiles(dataTransfer);
+      showCollectionWarnings(warnings);
+      if (droppedEntries.length === 0) {
+        if (hasDirectory) message.warning('拖入的资料文件夹中没有可读取文件');
+        return;
+      }
+
+      const hasSupportedNonImage = droppedEntries.some((entry) => (
+        isSupportedAttachmentFile(entry) && !isImageFile(entry)
+      ));
+      if (hasDirectory || hasSupportedNonImage) {
+        await uploadAttachmentFiles({
+          apiBase: API_BASE,
+          files: droppedEntries,
+          onBatchesChange: setAttachmentBatches,
+          source: hasDirectory ? 'drop-folder' : 'drop',
+        });
+        return;
+      }
+
+      const imageEntries = droppedEntries.filter(isImageFile);
+      const skippedCount = droppedEntries.length - imageEntries.length;
+      if (skippedCount > 0) {
+        message.warning(`已跳过 ${skippedCount} 个暂不支持的文件`);
+      }
+      if (imageEntries.length === 0) {
+        message.error('拖入内容中没有可使用的图片或多源资料');
+        return;
+      }
+      appendImageEntries(imageEntries, 'drop');
+    } catch (error) {
+      message.error(`读取拖入内容失败：${sanitizeWarning(error?.message || '未知错误')}`);
+    }
+  };
+
+  // 4. 粘贴：文件管理器复制的资料走多源解析，纯图片保持原视觉输入
+  const handlePaste = async (e) => {
+    const clipboardEntries = getClipboardFileEntries(e.clipboardData);
+    if (clipboardEntries.length === 0) return;
+
+    e.preventDefault();
+    const hasSupportedNonImage = clipboardEntries.some((entry) => (
+      isSupportedAttachmentFile(entry) && !isImageFile(entry)
+    ));
+    if (hasSupportedNonImage) {
+      await uploadAttachmentFiles({
+        apiBase: API_BASE,
+        files: clipboardEntries,
+        onBatchesChange: setAttachmentBatches,
+        source: 'paste',
+      });
       return;
     }
 
-    // 构造文件对象列表
-    const newFiles = imageFiles.map(file => ({
-      uid: uuidv4(),
-      name: file.name,
-      status: 'done',
-      originFileObj: file,
-    }));
-
-    // 这里有两种策略：
-    // 策略 A (追加模式): setFileList(prev => [...prev, ...newFiles]);
-    // 策略 B (覆盖模式 - 拖拽即替换): setFileList(newFiles);
-    // 通常多图上传场景下，"追加"更符合直觉
-    setFileList(prev => [...prev, ...newFiles]);
-  };
-
-  // 4. 粘贴图片 (Ctrl+V 支持多张)
-  const handlePaste = (e) => {
-    const items = e.clipboardData.items;
-    const newFiles = [];
-    
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].type.indexOf('image') !== -1) {
-        e.preventDefault();
-        const blob = items[i].getAsFile();
-        newFiles.push({
-          uid: uuidv4(),
-          name: `pasted-image-${Date.now()}-${i}.png`, // 防止重名
-          status: 'done',
-          originFileObj: blob,
-        });
-      }
+    const imageEntries = clipboardEntries.filter(isImageFile);
+    const skippedCount = clipboardEntries.length - imageEntries.length;
+    if (skippedCount > 0) {
+      message.warning(`已跳过 ${skippedCount} 个暂不支持的文件`);
     }
-    
-    if (newFiles.length > 0) {
-      setFileList(prev => [...prev, ...newFiles]);
+    if (imageEntries.length > 0) {
+      appendImageEntries(imageEntries, 'paste');
+    } else {
+      message.error('剪贴板文件中没有可使用的图片或多源资料');
     }
   };
 
@@ -1962,38 +2048,24 @@ const App = () => {
           {sidebarOpen && <span style={{ fontWeight: 500 }}>重症辅助诊疗助手</span>}
         </button>
 
+        <button
+          className="dlg-nav-btn wt-hit wt-hit--nav"
+          style={{
+            ...styles.gallery3dBtn,
+            ...(!sidebarOpen ? styles.gallery3dBtnCollapsed : {}),
+          }}
+          onClick={openSystemConfig}
+          title="系统配置"
+        >
+          <SettingOutlined style={{ color: 'var(--brand-ink)' }} />
+          {sidebarOpen && <span style={{ fontWeight: 500 }}>系统配置</span>}
+        </button>
+
         {ENABLE_ANTAFU_COMPARE && sidebarOpen && (
           <a href={ANTAFU_PAGE_PATH} style={styles.comparePageLink}>
             打开阿福对照页
           </a>
         )}
-
-        {/* System Prompt 编辑弹窗：展示「基础 SP + 当前任务追加」的完整生效文本 */}
-        <Modal
-          title={`编辑 System Prompt（${taskModes.find(m => m.id === taskMode)?.label || taskMode}）`}
-          open={showPromptEditor}
-          onCancel={() => setShowPromptEditor(false)}
-          width={720}
-          footer={[
-            <Button key="cancel" onClick={() => setShowPromptEditor(false)}>取消</Button>,
-            <Button key="save" type="primary" loading={promptSaving} onClick={saveSystemPrompt}>
-              保存
-            </Button>,
-          ]}
-        >
-          <Input.TextArea
-            value={systemPromptText}
-            onChange={(e) => setSystemPromptText(e.target.value)}
-            autoSize={{ minRows: 14, maxRows: 28 }}
-            style={{ fontFamily: 'monospace', fontSize: '13px' }}
-            placeholder="输入 System Prompt..."
-          />
-          <div style={{ marginTop: '8px', fontSize: '11px', color: '#999', lineHeight: 1.6 }}>
-            此处为<strong>当前任务</strong>实际下发给模型的完整 System Prompt（基础提示 + 任务专用追加）。
-            切换「健康问答 / 战创伤诊断」等任务时会自动切换对应默认文本。
-            保存后仅覆盖当前任务；重启服务后恢复内置默认。
-          </div>
-        </Modal>
 
         {/* 历史对话：单独滚动区域；内层 div 负责滚动，保证 List 能正常滚动 */}
         {sidebarOpen && (
@@ -2034,6 +2106,7 @@ const App = () => {
                     boxShadow: isActive ? 'var(--shadow)' : 'none',
                   }}
                   onClick={() => {
+                    if (item.id !== activeSessionId) setAttachmentBatches([]);
                     setActiveSessionId(item.id);
                     if (!item.msgs || item.msgs.length === 0) {
                       fetchHistory(item.id);
@@ -2059,7 +2132,7 @@ const App = () => {
                   <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', marginTop: 2 }}>
                     {firstModel && (
                       <div style={{ fontSize: '11px', color: 'var(--t04)' }}>
-                        {aliasModelName(firstModel)}
+                        {aliasModelName(firstModel, availableModels)}
                       </div>
                     )}
                     {item.has_images && (
@@ -2150,8 +2223,10 @@ const App = () => {
                         style={{ 
                           ...styles.msgAvatar,
                           ...(msg.role === 'user' ? styles.msgAvatarUser : styles.msgAvatarAi),
-                          backgroundColor: msg.role === 'user' ? 'transparent' : 'var(--t11)', 
-                          border: msg.role==='user'?'none':'1px solid var(--t08)', 
+                          backgroundColor: msg.role === 'user' ? 'var(--brand-soft)' : 'var(--t11)',
+                          border: msg.role === 'user' ? '1px solid var(--brand-line)' : '1px solid var(--t08)',
+                          color: msg.role === 'user' ? 'var(--brand-ink)' : undefined,
+                          boxShadow: msg.role === 'user' ? 'var(--shadow)' : undefined,
                         }}
                         size={42}
                       />
@@ -2159,7 +2234,7 @@ const App = () => {
                         {/* 显示本轮使用的模型名称及开关状态 */}
                         {msg.model && (
                           <div style={{ fontSize: '11px', color: '#999', marginBottom: '4px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                            <span>模型：{aliasModelName(msg.model)}</span>
+                            <span>模型：{aliasModelName(msg.model, availableModels)}</span>
                             {msg.use_system_prompt != null && (
                               <span style={{ color: msg.use_system_prompt ? '#52c41a' : '#bbb' }}>
                                 {msg.use_system_prompt ? '✦ SP' : '○ SP'}
@@ -2216,7 +2291,12 @@ const App = () => {
                             style={{ borderRadius: '12px', marginBottom: '8px', maxWidth: '100%' }}
                           />
                         )}
-                        {/* --- 修改部分结束 --- */}
+                        {msg.role === 'user' && msg.attachments && (
+                          <MessageAttachmentSummary
+                            attachments={msg.attachments}
+                            apiBase={API_BASE}
+                          />
+                        )}
 
                         {msg.role === 'user' && !msg.isStreaming && (
                           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
@@ -2251,9 +2331,11 @@ const App = () => {
                                 <ReactMarkdown
                                   remarkPlugins={[remarkGfm]}
                                   components={{
-                                    h1: ({ node, ...props }) => <h1 style={{ margin: '16px 0 8px 0', fontWeight: 700, fontSize: '22px', borderBottom: '1px solid #f0f0f0', paddingBottom: '6px' }} {...props} />,
-                                    h2: ({ node, ...props }) => <h2 style={{ margin: '14px 0 6px 0', fontWeight: 700, fontSize: '18px' }} {...props} />,
-                                    h3: ({ node, children, ...props }) => {
+                                    h1: (props) => <h1 style={{ margin: '16px 0 8px 0', fontWeight: 700, fontSize: '22px', borderBottom: '1px solid #f0f0f0', paddingBottom: '6px' }} {...markdownElementProps(props)} />,
+                                    h2: (props) => <h2 style={{ margin: '14px 0 6px 0', fontWeight: 700, fontSize: '18px' }} {...markdownElementProps(props)} />,
+                                    h3: (props) => {
+                                      const { children } = props;
+                                      const elementProps = markdownElementProps(props);
                                       // 把【XXX】卡片标题渲染成视觉卡片头
                                       const text = React.Children.toArray(children).map(c => typeof c === 'string' ? c : (c?.props?.children || '')).join('');
                                       const isCard = /^【[^】]+】$/.test((text || '').trim());
@@ -2270,26 +2352,26 @@ const App = () => {
                                             borderLeft: '4px solid #722ed1',
                                             borderRadius: '8px',
                                             lineHeight: 1.4,
-                                          }} {...props}>{children}</h3>
+                                          }} {...elementProps}>{children}</h3>
                                         );
                                       }
-                                      return <h3 style={{ margin: '10px 0 4px 0', fontWeight: 600, fontSize: '16px' }} {...props}>{children}</h3>;
+                                      return <h3 style={{ margin: '10px 0 4px 0', fontWeight: 600, fontSize: '16px' }} {...elementProps}>{children}</h3>;
                                     },
-                                    h4: ({ node, ...props }) => <h4 style={{ margin: '8px 0 4px 0', fontWeight: 600, fontSize: '15px' }} {...props} />,
-                                    strong: ({ node, ...props }) => <strong style={{ fontWeight: 600 }} {...props} />,
-                                    p: ({ node, ...props }) => <p style={{ margin: '6px 0', lineHeight: '1.75' }} {...props} />,
-                                    ul: ({ node, ...props }) => <ul style={{ margin: '6px 0', paddingLeft: '1.5em' }} {...props} />,
-                                    ol: ({ node, ...props }) => <ol style={{ margin: '6px 0', paddingLeft: '1.5em' }} {...props} />,
-                                    li: ({ node, ...props }) => <li style={{ margin: '3px 0', lineHeight: '1.7' }} {...props} />,
-                                    hr: ({ node, ...props }) => <hr style={{ border: 'none', borderTop: '1px solid #e8e8e8', margin: '12px 0' }} {...props} />,
-                                    blockquote: ({ node, ...props }) => <blockquote style={{ margin: '8px 0', paddingLeft: '12px', borderLeft: '3px solid #d9d9d9', color: '#666' }} {...props} />,
-                                    code: ({ node, inline, ...props }) => inline
-                                      ? <code style={{ background: '#f5f5f5', padding: '2px 6px', borderRadius: '4px', fontSize: '0.9em', fontFamily: 'Menlo, Monaco, Consolas, monospace' }} {...props} />
-                                      : <code style={{ display: 'block', background: '#f6f8fa', padding: '12px 16px', borderRadius: '6px', fontSize: '0.9em', fontFamily: 'Menlo, Monaco, Consolas, monospace', overflowX: 'auto', lineHeight: '1.5', margin: '8px 0' }} {...props} />,
-                                    pre: ({ node, ...props }) => <pre style={{ margin: '8px 0', background: '#f6f8fa', borderRadius: '6px', overflow: 'auto' }} {...props} />,
-                                    table: ({ node, ...props }) => <div style={{ overflowX: 'auto', margin: '8px 0' }}><table style={{ borderCollapse: 'collapse', width: '100%', fontSize: '14px' }} {...props} /></div>,
-                                    th: ({ node, ...props }) => <th style={{ border: '1px solid #e8e8e8', padding: '8px 12px', background: '#fafafa', fontWeight: 600, textAlign: 'left' }} {...props} />,
-                                    td: ({ node, ...props }) => <td style={{ border: '1px solid #e8e8e8', padding: '8px 12px' }} {...props} />,
+                                    h4: (props) => <h4 style={{ margin: '8px 0 4px 0', fontWeight: 600, fontSize: '15px' }} {...markdownElementProps(props)} />,
+                                    strong: (props) => <strong style={{ fontWeight: 600 }} {...markdownElementProps(props)} />,
+                                    p: (props) => <p style={{ margin: '6px 0', lineHeight: '1.75' }} {...markdownElementProps(props)} />,
+                                    ul: (props) => <ul style={{ margin: '6px 0', paddingLeft: '1.5em' }} {...markdownElementProps(props)} />,
+                                    ol: (props) => <ol style={{ margin: '6px 0', paddingLeft: '1.5em' }} {...markdownElementProps(props)} />,
+                                    li: (props) => <li style={{ margin: '3px 0', lineHeight: '1.7' }} {...markdownElementProps(props)} />,
+                                    hr: (props) => <hr style={{ border: 'none', borderTop: '1px solid #e8e8e8', margin: '12px 0' }} {...markdownElementProps(props)} />,
+                                    blockquote: (props) => <blockquote style={{ margin: '8px 0', paddingLeft: '12px', borderLeft: '3px solid #d9d9d9', color: '#666' }} {...markdownElementProps(props)} />,
+                                    code: (props) => props.inline
+                                      ? <code style={{ background: '#f5f5f5', padding: '2px 6px', borderRadius: '4px', fontSize: '0.9em', fontFamily: 'Menlo, Monaco, Consolas, monospace' }} {...markdownElementProps(props, true)} />
+                                      : <code style={{ display: 'block', background: '#f6f8fa', padding: '12px 16px', borderRadius: '6px', fontSize: '0.9em', fontFamily: 'Menlo, Monaco, Consolas, monospace', overflowX: 'auto', lineHeight: '1.5', margin: '8px 0' }} {...markdownElementProps(props, true)} />,
+                                    pre: (props) => <pre style={{ margin: '8px 0', background: '#f6f8fa', borderRadius: '6px', overflow: 'auto' }} {...markdownElementProps(props)} />,
+                                    table: (props) => <div style={{ overflowX: 'auto', margin: '8px 0' }}><table style={{ borderCollapse: 'collapse', width: '100%', fontSize: '14px' }} {...markdownElementProps(props)} /></div>,
+                                    th: (props) => <th style={{ border: '1px solid #e8e8e8', padding: '8px 12px', background: '#fafafa', fontWeight: 600, textAlign: 'left' }} {...markdownElementProps(props)} />,
+                                    td: (props) => <td style={{ border: '1px solid #e8e8e8', padding: '8px 12px' }} {...markdownElementProps(props)} />,
                                   }}
                                 >
                                   {fixCJKBoldParsing(optimizeBlankLines(formatCardHeaders(replaceBoxedWithBold(answer))))}
@@ -2385,7 +2467,7 @@ const App = () => {
               onDrop={handleDrop}
             >
 
-              {/* (0) 任务 Tab + Think / System Prompt */}
+              {/* (0) 任务 Tab；详细模型、Prompt 与推理开关统一在左侧系统配置中管理 */}
               <div style={styles.taskTabsBar}>
                 <div style={styles.taskTabsScroll}>
                   {taskModes.map(m => {
@@ -2420,65 +2502,13 @@ const App = () => {
                     );
                   })}
                 </div>
-                <div style={styles.taskTabsTools}>
-                  <div style={styles.taskTabsChecks}>
-                    <div style={styles.taskTabsToolsRow}>
-                      {(() => {
-                        const thinkSupported = selectedModelInfo?.supports_think ?? false;
-                        return (
-                          <label
-                            className="wt-hit wt-hit--check"
-                            style={{
-                              ...styles.composerCheck,
-                              color: thinkSupported ? 'var(--t22)' : 'var(--t04)',
-                              cursor: thinkSupported ? 'pointer' : 'not-allowed',
-                              opacity: thinkSupported ? 1 : 0.55,
-                            }}
-                            title={
-                              selectedModelInfo?.default_think
-                                ? '默认思考'
-                                : (thinkSupported ? '思维链' : '当前模型不支持 Think')
-                            }
-                          >
-                            <input
-                              type="checkbox"
-                              checked={enableThink && thinkSupported}
-                              disabled={!thinkSupported}
-                              onChange={(e) => {
-                                const on = e.target.checked;
-                                setEnableThink(on);
-                                applyModelSamplingPreset(selectedModelInfo, on);
-                              }}
-                            />
-                            Think模式
-                          </label>
-                        );
-                      })()}
-                      <label className="wt-hit wt-hit--check" style={styles.composerCheck}>
-                        <input
-                          type="checkbox"
-                          checked={useSystemPrompt}
-                          onChange={(e) => setUseSystemPrompt(e.target.checked)}
-                        />
-                        System Prompt
-                      </label>
-                    </div>
-                    <div style={styles.taskTabsHint}>
-                      切换任务会加载对应默认 prompt
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="wt-hit wt-hit--ghost"
-                    title="编辑 System Prompt"
-                    onClick={() => { fetchSystemPrompt(taskMode); setShowPromptEditor(true); }}
-                    style={styles.promptEditBtn}
-                  >
-                    <EditOutlined style={{ fontSize: 13 }} />
-                    <span>编辑</span>
-                  </button>
-                </div>
               </div>
+
+              <AttachmentTray
+                apiBase={API_BASE}
+                batches={attachmentBatches}
+                onBatchesChange={setAttachmentBatches}
+              />
 
               {/* (A) 图片预览区域 (当 fileList 有内容时显示) */}
               {fileList.length > 0 && (
@@ -2507,7 +2537,7 @@ const App = () => {
                 ref={textAreaRef}
                 value={inputVal}
                 onChange={e => setInputVal(e.target.value)}
-                onPaste={handlePaste} // 支持粘贴图片
+                onPaste={handlePaste} // 支持粘贴图片与多源资料
                 placeholder={(() => {
                   switch (taskMode) {
                     case 'report': return '描述症状或直接上传影像/报告截图，进行结构化解读';
@@ -2530,30 +2560,14 @@ const App = () => {
               {/* (C) 底部工具栏 */}
               <div style={styles.actionBar}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                  
-                  {/* 上传按钮 (作为拖拽的补充) */}
-                  <Upload 
-                    multiple // 开启多选
-                    fileList={fileList}
-                    beforeUpload={() => false} 
-                    onChange={({ fileList: newFileList }) => setFileList(newFileList)} // Antd 的 onChange 会直接返回最新的完整列表
-                    showUploadList={false}
-                    maxCount={10} // 允许最大传 10 张
-                  >
-                      <button className="wt-hit wt-hit--icon" style={{...styles.toolBtn, background: 'var(--t11)', border: '1px solid var(--t08)'}} title="上传图片">
-                        <PlusOutlined />
-                      </button>
-                  </Upload>
-
-                  {ENABLE_RAG_DEMO && (
-                    <button
-                      style={{ ...styles.toolBtn, background: 'var(--brand-soft)', color: 'var(--brand-ink)', width: 'auto', padding: '0 12px', gap: 6, fontSize: 13, fontWeight: 600, border: '1px solid var(--brand-line)' }}
-                      title="添加 3D 影像（在聊天顶部以幻灯片展示，可针对其提问）"
-                      onClick={() => setShow3dPicker(true)}
-                    >
-                      <CompassOutlined /> 3D 影像{batch3d.length > 0 ? `(${batch3d.length})` : ''}
-                    </button>
-                  )}
+                  <UnifiedInputButton
+                    apiBase={API_BASE}
+                    onBatchesChange={setAttachmentBatches}
+                    onImagesSelected={appendImageEntries}
+                    enable3d={ENABLE_RAG_DEMO}
+                    onOpen3d={() => setShow3dPicker(true)}
+                    disabled={loading}
+                  />
 
                   {ENABLE_RAG_DEMO && (
                     <label className="wt-hit wt-hit--check" style={styles.composerCheck} title="使用知识库检索">
@@ -2568,147 +2582,30 @@ const App = () => {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Select
+                    size="small"
+                    value={selectedModel}
+                    onChange={handleModelSelect}
+                    options={availableModels.map((model) => ({
+                      value: model.name,
+                      label: model.display_name,
+                      title: model.display_name,
+                    }))}
+                    loading={modelLoading}
+                    disabled={loading || modelLoading || availableModels.length === 0}
+                    placeholder="选择模型"
+                    popupMatchSelectWidth={false}
+                    style={{ width: 220, maxWidth: '36vw' }}
+                    aria-label="选择聊天模型"
+                  />
                   <span style={{
                     fontSize: 11,
                     color: modelLoading ? '#fa8c16' : '#52c41a',
                     whiteSpace: 'nowrap',
                     flexShrink: 0,
                   }}>
-                    {modelLoading ? '⏳ 正在加载模型...' : `✓ ${aliasModelName(selectedModel)}`}
+                    {modelLoading ? '⏳ 正在加载模型...' : '✓ 已就绪'}
                   </span>
-                  {/* 向上展开：模型选择 */}
-                  <div style={styles.composerPopWrap}>
-                    <button
-                      type="button"
-                      className="wt-hit wt-hit--outline"
-                      style={styles.composerPopBtn}
-                      title={modelLoading ? '模型加载中' : '选择模型'}
-                      disabled={modelLoading}
-                      onClick={() => {
-                        setShowModelPicker((v) => !v);
-                        setShowAdvanced(false);
-                      }}
-                    >
-                      <span style={{
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        maxWidth: 120,
-                      }}>
-                        {aliasModelName(selectedModel)}
-                      </span>
-                      <span style={{ fontSize: 10, opacity: 0.7 }}>{showModelPicker ? '▾' : '▴'}</span>
-                    </button>
-                    {showModelPicker && (
-                      <div style={styles.composerPopPanel} role="listbox">
-                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--t04)', marginBottom: 8 }}>选择模型</div>
-                        {availableModels.map((model) => {
-                          const active = model.name === selectedModel;
-                          return (
-                            <button
-                              key={model.name}
-                              type="button"
-                              className={`wt-hit wt-hit--row${active ? ' wt-hit--active' : ''}`}
-                              style={{
-                                display: 'block',
-                                width: '100%',
-                                textAlign: 'left',
-                                padding: '8px 10px',
-                                marginBottom: 4,
-                                borderRadius: 8,
-                                border: active ? '1px solid var(--brand-line)' : '1px solid transparent',
-                                background: active ? 'var(--brand-soft)' : 'transparent',
-                                color: active ? 'var(--brand-ink)' : 'var(--t23)',
-                                fontSize: 12.5,
-                                fontWeight: active ? 700 : 500,
-                                cursor: 'pointer',
-                              }}
-                              onClick={() => {
-                                const newModel = model.name;
-                                setSelectedModel(newModel);
-                                preloadModel(newModel);
-                                setEnableThink(false);
-                                applyModelSamplingPreset(model, false);
-                                setShowModelPicker(false);
-                              }}
-                            >
-                              {aliasModelName(model.display_name || model.name)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 向上展开：推理参数 */}
-                  <div style={styles.composerPopWrap}>
-                    <button
-                      type="button"
-                      className="wt-hit wt-hit--outline"
-                      style={styles.composerPopBtn}
-                      title="推理参数"
-                      onClick={() => {
-                        setShowAdvanced((v) => !v);
-                        setShowModelPicker(false);
-                      }}
-                    >
-                      推理参数
-                      <span style={{ fontSize: 10, opacity: 0.7 }}>{showAdvanced ? '▾' : '▴'}</span>
-                    </button>
-                    {showAdvanced && (
-                      <div style={{ ...styles.composerPopPanel, ...styles.composerPopPanelWide }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--t04)', marginBottom: 10 }}>推理参数</div>
-                        {[
-                          { label: 'Temperature', value: temperature, set: setTemperature, min: 0, max: 2, step: 0.05 },
-                          { label: 'Top P', value: topP, set: setTopP, min: 0, max: 1, step: 0.05 },
-                          { label: 'Top K', value: topK, set: setTopK, min: 1, max: 100, step: 1, int: true },
-                          { label: 'Min P', value: minP, set: setMinP, min: 0, max: 1, step: 0.01 },
-                          { label: 'Presence Penalty', value: presencePenalty, set: setPresencePenalty, min: 0, max: 2, step: 0.1 },
-                          { label: 'Frequency Penalty', value: frequencyPenalty, set: setFrequencyPenalty, min: 0, max: 2, step: 0.1 },
-                          { label: 'Repetition Penalty', value: repetitionPenalty, set: setRepetitionPenalty, min: 1, max: 2, step: 0.05 },
-                        ].map((row) => (
-                          <div key={row.label} style={{ marginBottom: 10 }}>
-                            <div style={{ fontSize: 11, color: 'var(--t04)', marginBottom: 4, display: 'flex', justifyContent: 'space-between' }}>
-                              <span>{row.label}</span><span>{row.value}</span>
-                            </div>
-                            <input
-                              type="range"
-                              min={row.min}
-                              max={row.max}
-                              step={row.step}
-                              value={row.value}
-                              onChange={(e) => row.set(row.int ? parseInt(e.target.value, 10) : parseFloat(e.target.value))}
-                              style={{ width: '100%', cursor: 'pointer' }}
-                            />
-                          </div>
-                        ))}
-                        <div style={{ marginBottom: 8 }}>
-                          <div style={{ fontSize: 11, color: 'var(--t04)', marginBottom: 4 }}>Max Tokens</div>
-                          <input
-                            type="number"
-                            value={maxTokens}
-                            min={64}
-                            max={131072}
-                            step={1024}
-                            onChange={(e) => setMaxTokens(Math.max(64, parseInt(e.target.value, 10) || 64))}
-                            style={{
-                              width: '100%',
-                              padding: '6px 8px',
-                              borderRadius: 6,
-                              border: '1px solid var(--t08)',
-                              fontSize: 12,
-                              background: 'var(--t-card)',
-                              color: 'var(--t07)',
-                            }}
-                          />
-                        </div>
-                        <div style={{ fontSize: 10, color: 'var(--t04)', lineHeight: 1.5 }}>
-                          默认参数按模型自动套用。Benchmark 可将 Max Tokens 提到 {benchmarkMaxTokens}。
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
                   {loading ? (
                     <button
                       style={{
@@ -2725,11 +2622,15 @@ const App = () => {
                     <button 
                       style={{
                         ...styles.sendBtn, 
-                        opacity: (modelLoading || (!inputVal.trim() && fileList.length === 0)) ? 0.3 : 1,
-                        cursor: (modelLoading || (!inputVal.trim() && fileList.length === 0)) ? 'not-allowed' : 'pointer'
+                        opacity: composerCanSend ? 1 : 0.3,
+                        cursor: composerCanSend ? 'pointer' : 'not-allowed'
                       }} 
                       onClick={modelLoading ? undefined : handleSend}
-                      title={modelLoading ? '模型加载中，请稍候' : '发送'}
+                      title={
+                        modelLoading
+                          ? '模型加载中，请稍候'
+                          : (attachmentParsing ? '多源资料正在解析，请稍候' : '发送')
+                      }
                     >
                       <ArrowUpOutlined style={{fontSize: '16px', fontWeight: 'bold'}} />
                     </button>
@@ -2759,6 +2660,39 @@ const App = () => {
         />
       )}
     </Layout>
+    <SystemConfigDrawer
+      apiBase={API_BASE}
+      open={showSystemConfig}
+      onClose={() => setShowSystemConfig(false)}
+      themeMode={theme}
+      models={availableModels}
+      onModelsChanged={fetchAvailableModels}
+      selectedModel={selectedModel}
+      modelLoading={modelLoading}
+      onModelSelect={handleModelSelect}
+      samplingParams={{
+        temperature,
+        topP,
+        topK,
+        minP,
+        presencePenalty,
+        frequencyPenalty,
+        repetitionPenalty,
+        maxTokens,
+      }}
+      onSamplingChange={handleSamplingParamChange}
+      onRestoreDefaults={handleRestoreModelDefaults}
+      enableThink={enableThink}
+      onEnableThinkChange={handleThinkChange}
+      useSystemPrompt={useSystemPrompt}
+      onUseSystemPromptChange={setUseSystemPrompt}
+      taskModes={taskModes}
+      taskMode={taskMode}
+      onTaskModeChange={handleTaskModeChange}
+      systemPromptText={systemPromptText}
+      onSystemPromptTextChange={setSystemPromptText}
+      onSaveSystemPrompt={saveSystemPrompt}
+    />
     </div>
   );
 

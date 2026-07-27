@@ -2,6 +2,7 @@
 
 ## 当前状态
 
+- **焦点（2026-07-26 更新）**：分支 `feat/dialogue-multisource-input` 已为 Dialogue 聊天接入独立多源附件摄取层：支持 CDA/XML、JSON/`.xml1`、TXT/Markdown、PDF、普通图片、DICOM、aECG XML/WFDB；新增“多源资料”多文件/文件夹上传、解析状态、受控预览、消息气泡附件快照与历史恢复；`/chat` 通过 `attachment_batch_ids` 从服务端 manifest 注入受限摘要。前端 build、Python 语法、功能/API 冒烟通过。**待办**：① 浏览器端真实文件/文件夹端到端验收；② 补附件删除/TTL、认证与所有权；③ Phase 2：WSI、超声 cine、扫描 PDF OCR、标准 ECG 图；④ 部署环境补 pytest 后重跑全套测试。
 - **焦点（2026-07-14 更新）**：多源诊疗工作台前端可**查看病例原始数据**——CDA 报告全文查看 + DICOM 影像浏览（缩略图网格→大图→多帧超声滑块）。后端装 `pydicom`（Med_display），`GET /diagnosis/source-view` 与 `/diagnosis/dicom-frame`（帧→PNG，X光归一化/超声 JPEG 不二次转色）。X光胸片、超声彩色多普勒/灰阶均正确渲染。
 - **焦点（2026-07-14 更新）**：多源诊疗工作台已对齐真实病例目录 4 大类（文书资料/检查报告/检验报告/医学影像）。支持①「📁 上传病例文件夹」（webkitdirectory，按目录归 4 类，DICOM 前端降级计数）②「🗂 加载服务器真实病例」（后端读 `/ultrafast_share/home/chenchi/data/cases`，CDA XML 解析、DICOM 计数降级）③单类上传。后端 `extract_cda_text`(HL7 CDA)+`/diagnosis/{cases,sample-case,parse-sources,generate-plan}`。真实病例 110000_01_01_0001 端到端出 9 小节方案。**待办**：浏览器人工验收文件夹上传/服务器病例交互；DICOM 像素解析（装 pydicom 提元数据/首帧）；检验指标级配对（当前项目名为代码、无参考范围，仅提结果值）。
 - **焦点（2026-07-14 更新）**：新增「多源输入辅助诊疗智能体系统」三栏工作台（侧栏「多源辅助诊疗工作台」/ `?view=diagnosis`）——左多源资料、中分源摘要、右诊疗方案+RAG 证据；后端 `POST /diagnosis/generate-plan`（多源摘要+可选 RAG→122B 结构化方案）；内置 3 样例可离线演示。
@@ -67,11 +68,47 @@
   - CI/CD 流水线
   - 结构化日志 + 监控指标
   - 多用户隔离与权限体系
-- **最后更新**：2026-07-12（接入 node47 远程 122B vLLM 到问答前端）
+- **最后更新**：2026-07-26（Dialogue 多源附件输入 Phase 1）
 
 ---
 
 ## 每日记录
+
+### 2026-07-26
+
+**完成事项**：
+- [x] 从 `develop` 当前工作树创建 `feat/dialogue-multisource-input`（保留原有未提交 README/模型收敛/离线部署文档改动）。
+- [x] 对比 med-mas 与 Dialogue 输入管线，确定采用“选定解析器复制适配进 Dialogue”的独立运行方案，不通过 med-mas HTTP 代理。
+- [x] 新增 Dialogue ingestion 包、附件 API、受控预览、manifest/摘要注入、`attachments_json` 历史快照。
+- [x] 前端新增“多源资料”多文件/文件夹上传、状态托盘、安全预览和消息附件展示。
+- [x] 修正预览契约（公开 `preview_kind`，文本/扫描 PDF 与 DICOM 首帧可预览）及 ECG/WFDB 扩展兼容；文件夹上传自动跳过不支持文件。
+- [x] 验证：新增组件 eslint clean；`npm run build` 通过；部署环境 py_compile、附件功能冒烟与 FastAPI API 冒烟通过。
+- [x] 启动 Dialogue 前后端（5140/8010）；经前端 `/api/dialogue` 代理上传并解析 Markdown 成功，状态 `ready`，受控预览返回正确文本。
+- [x] 多源资料增加复制粘贴、文件/文件夹拖拽；目录递归保留相对路径，纯图片仍走原视觉输入。
+- [x] DICOM 全文件解析并接入模型视觉输入：多帧均匀抽帧（默认8帧/文件、64张/聊天，可配置），所有摘要进入上下文；截断计数与索引显式提示。
+- [x] 重启 5140/8010；经前端代理上传 6 帧合成 CT DICOM，`ready`、`model_image_count=6`，选中索引完整。
+- [x] 修复消息气泡 DICOM “暂无预览”：附件快照保留 preview 字段，旧历史字段缺失时按 batch manifest 自动补齐；运行中 preview API 返回 `200 image/png`。
+- [x] 新增统一“系统配置”抽屉：模型、推理参数、多源/DICOM预算、各任务System Prompt集中管理；DICOM预算通过 `/runtime-config` 运行时保存，无需重启。
+- [x] 重启 5140/8010 并验证运行时配置：默认8/64→更新12/80生效；越界返回400；验证后恢复默认8/64。
+- [x] 精简聊天输入区：移除 Think/System Prompt/编辑/模型选择/推理参数/独立多源与3D按钮；单一“+”统一图片、多源文件、资料文件夹、实验版3D输入；系统配置入口移至左侧栏。
+- [x] 聊天栏恢复紧凑模型下拉，并改为直接使用 `/models`（模型 API 配置注册表）作为唯一数据源；CRUD后自动新增/更新/移除，不再维护localStorage白名单。
+- [x] 多源提示明确支持：图片、DICOM、PDF、CDA/XML、JSON、文本/Markdown、ECG/WFDB，可选择/粘贴/拖入。
+- [x] 系统设置新增外部模型 API 管理：模型CRUD、API Base/Model ID/API Key、Think与推荐参数、连接测试、内置覆盖/恢复；配置持久化0600且密钥不回显。
+- [x] 重启5140/8010并在线验证模型配置：新增→`/models`可见→连接测试命中→修改→删除全部成功；9项unittest通过。
+- [x] 模型配置移除用户可见“名称”：服务端自动生成隐藏internal_id；显示名全局唯一；聊天栏只显示display_name、请求仍用internal_id。13项unittest与在线重复校验通过。
+- [x] 统一聊天瀑布流用户输入与模型回复背景透明度（共同使用 `var(--surface-card)`）。
+- [x] 用户头像增加品牌浅色圆形底、边框和轻阴影，改善各主题可见性。
+
+**发现/结论**：
+- 当前实现适合作为 Dialogue Phase 1 附件上下文层；不要把 med-mas LangGraph/Agent 状态整体复制进聊天。
+- WSI、超声视频、扫描 PDF OCR 等重型能力需要独立派生资产任务和清理策略，后置更稳妥。
+- 当前部署环境未安装 pytest；实现代理曾跑通 11 项测试，父级新增用例需在有 pytest 的开发环境补跑。
+
+**下一步**：
+- 浏览器实测选择/粘贴/拖入真实病例文件夹，检查文本、图片、DICOM/PDF预览及模型回答。
+- 增加附件所有权、删除/过期清理和认证。
+- 为 `/model-configs*`、`/runtime-config`、`/system-prompt` 增加管理员鉴权。
+- 评估 Phase 2：WSI、超声 cine、PDF OCR、标准 12 导联 ECG。
 
 ### 2026-07-14
 

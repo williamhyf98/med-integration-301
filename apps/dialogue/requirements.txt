@@ -6,6 +6,13 @@ Pillow>=11.0.0
 numpy>=1.26.0
 vllm
 
+# 多源附件解析（运行时按单文件降级，缺一项不会拖垮整批）
+lxml>=5.0.0
+pypdf>=5.0.0
+PyMuPDF>=1.24.0
+pydicom>=3.0.0
+wfdb>=4.1.0
+
 # 备用入口 serve.py 仍依赖以下包
 torch
 transformers
