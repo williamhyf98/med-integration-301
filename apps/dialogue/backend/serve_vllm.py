@@ -2021,14 +2021,33 @@ def _build_attachment_cache_inventory() -> Dict[str, Any]:
                 for session_id in session_ids:
                     session_map.setdefault(session_id, []).append(public_batch)
 
+            title_by_id: Dict[str, str] = {}
+            if session_map:
+                placeholders = ",".join("?" for _ in session_map)
+                title_rows = conn.execute(
+                    f"SELECT id, title FROM sessions WHERE id IN ({placeholders})",
+                    tuple(session_map.keys()),
+                ).fetchall()
+                title_by_id = {
+                    str(session_id): str(title or "")
+                    for session_id, title in title_rows
+                }
+
             sessions = [
                 {
                     "session_id": session_id,
+                    "title": title_by_id.get(session_id) or "",
                     "batches": batches,
                     "batch_count": len(batches),
                     "size_bytes": sum(int(item.get("size_bytes") or 0) for item in batches),
                 }
-                for session_id, batches in sorted(session_map.items(), key=lambda item: item[0])
+                for session_id, batches in sorted(
+                    session_map.items(),
+                    key=lambda item: (
+                        (title_by_id.get(item[0]) or "").casefold(),
+                        item[0],
+                    ),
+                )
             ]
             return {
                 "total_bytes": total_bytes,

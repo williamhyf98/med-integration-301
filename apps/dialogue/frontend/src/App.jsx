@@ -2129,6 +2129,60 @@ const App = () => {
                       <MoreOutlined style={{ color: 'var(--t04)', padding: 4, flexShrink: 0 }} onClick={(e) => e.stopPropagation()} />
                     </Dropdown>
                   </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      marginTop: 2,
+                    }}
+                  >
+                    <span
+                      title={item.id}
+                      style={{
+                        minWidth: 0,
+                        flex: 1,
+                        fontSize: 10,
+                        lineHeight: 1.3,
+                        color: 'var(--t04)',
+                        fontFamily: 'Menlo, Monaco, Consolas, monospace',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {item.id}
+                    </span>
+                    <button
+                      type="button"
+                      title="复制对话 ID"
+                      aria-label={`复制对话 ID ${item.id}`}
+                      onClick={async (event) => {
+                        event.stopPropagation();
+                        try {
+                          await navigator.clipboard.writeText(item.id);
+                          message.success('对话 ID 已复制');
+                        } catch {
+                          message.error('复制失败，请手动复制');
+                        }
+                      }}
+                      style={{
+                        display: 'inline-grid',
+                        placeItems: 'center',
+                        width: 18,
+                        height: 18,
+                        flexShrink: 0,
+                        padding: 0,
+                        border: 0,
+                        borderRadius: 4,
+                        background: 'transparent',
+                        color: 'var(--t04)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <CopyOutlined style={{ fontSize: 10 }} />
+                    </button>
+                  </div>
                   <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', marginTop: 2 }}>
                     {firstModel && (
                       <div style={{ fontSize: '11px', color: 'var(--t04)' }}>

@@ -63,7 +63,7 @@ def cache_client(
         module.DB_FILE = previous_db
 
 
-def _insert_message(module: Any, session_id: str, batch_ids: list[str]) -> None:
+def _insert_message(module: Any, session_id: str, batch_ids: list[str], title: str | None = None) -> None:
     snapshots = [
         {"batch_id": batch_id, "artifacts": [], "summary_text": "", "warnings": []}
         for batch_id in batch_ids
@@ -72,7 +72,7 @@ def _insert_message(module: Any, session_id: str, batch_ids: list[str]) -> None:
     try:
         conn.execute(
             "INSERT OR IGNORE INTO sessions (id, title) VALUES (?, ?)",
-            (session_id, session_id),
+            (session_id, title or f"[CHAT] {session_id}"),
         )
         conn.execute(
             "INSERT INTO messages (session_id, role, content, attachments_json) "
@@ -106,14 +106,17 @@ def test_cache_groups_shared_batches_and_deduplicates_total(
     client, service, module = cache_client
     shared_id = _text_batch(service, "shared.txt", b"shared")
     solo_id = _text_batch(service, "solo.txt", b"solo")
-    _insert_message(module, "session-a", [shared_id, solo_id])
-    _insert_message(module, "session-b", [shared_id])
+    _insert_message(module, "session-a", [shared_id, solo_id], title="[CHAT] 肺部CT分析")
+    _insert_message(module, "session-b", [shared_id], title="[CHAT] 复查讨论")
 
     response = client.get("/attachments/cache")
     assert response.status_code == 200
     body = response.json()
     assert body["batch_count"] == 2
     assert body["session_count"] == 2
+    titles = {item["session_id"]: item.get("title") for item in body["sessions"]}
+    assert titles["session-a"] == "[CHAT] 肺部CT分析"
+    assert titles["session-b"] == "[CHAT] 复查讨论"
     displayed = [
         batch
         for session in body["sessions"]

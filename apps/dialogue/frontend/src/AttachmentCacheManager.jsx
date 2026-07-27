@@ -5,6 +5,7 @@ import {
   Checkbox,
   Collapse,
   Empty,
+  Input,
   Modal,
   Space,
   Spin,
@@ -40,6 +41,20 @@ function formatBytes(value) {
   if (bytes >= 1024 ** 2) return `${(bytes / (1024 ** 2)).toFixed(1)} MiB`;
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${bytes} B`;
+}
+
+function formatSessionTitle(title) {
+  const raw = String(title || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('[DEMO]')) return raw.slice(6).trim();
+  if (raw.startsWith('[CHAT]')) return raw.slice(6).trim();
+  return raw;
+}
+
+function shortSessionId(sessionId) {
+  const id = String(sessionId || '');
+  if (id.length <= 12) return id;
+  return `${id.slice(0, 8)}…${id.slice(-4)}`;
 }
 
 function errorText(error, fallback) {
@@ -183,16 +198,33 @@ export default function AttachmentCacheManager({ apiBase, active }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(() => new Set());
+  const [searchQuery, setSearchQuery] = useState('');
   const { preview, openPreview, closePreview } = useAttachmentPreview(apiBase);
 
+  const filteredSessions = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const sessions = cache?.sessions || [];
+    if (!query) return sessions;
+    return sessions.filter(
+      (session) => String(session.session_id || '').toLowerCase().includes(query),
+    );
+  }, [cache?.sessions, searchQuery]);
   const batchesById = useMemo(
     () => uniqueBatches(cache?.sessions),
     [cache?.sessions],
   );
-  const allBatchIds = useMemo(() => [...batchesById.keys()], [batchesById]);
+  const visibleBatchIds = useMemo(
+    () => [...uniqueBatches(filteredSessions).keys()],
+    [filteredSessions],
+  );
   const selectedCount = selected.size;
-  const allSelected = allBatchIds.length > 0 && selectedCount === allBatchIds.length;
-  const partiallySelected = selectedCount > 0 && !allSelected;
+  const visibleSelectedCount = visibleBatchIds.reduce(
+    (count, batchId) => count + (selected.has(batchId) ? 1 : 0),
+    0,
+  );
+  const allSelected = visibleBatchIds.length > 0
+    && visibleSelectedCount === visibleBatchIds.length;
+  const partiallySelected = visibleSelectedCount > 0 && !allSelected;
   const selectedBytes = useMemo(
     () => [...selected].reduce(
       (total, batchId) => total + Number(batchesById.get(batchId)?.size_bytes || 0),
@@ -238,8 +270,15 @@ export default function AttachmentCacheManager({ apiBase, active }) {
   }, []);
 
   const toggleAll = useCallback((checked) => {
-    setSelected(checked ? new Set(allBatchIds) : new Set());
-  }, [allBatchIds]);
+    setSelected((current) => {
+      const next = new Set(current);
+      visibleBatchIds.forEach((batchId) => {
+        if (checked) next.add(batchId);
+        else next.delete(batchId);
+      });
+      return next;
+    });
+  }, [visibleBatchIds]);
 
   const deleteSelected = useCallback(() => {
     const batchIds = [...selected];
@@ -288,33 +327,49 @@ export default function AttachmentCacheManager({ apiBase, active }) {
     });
   }, [apiBase, batchesById, selected, selectedBytes]);
 
-  const collapseItems = (cache?.sessions || []).map((session) => ({
-    key: session.session_id,
-    label: (
-      <Space size={8} wrap>
-        <Text strong>对话</Text>
-        <Text copyable style={{ fontFamily: 'monospace', fontSize: 12 }}>
-          {session.session_id}
-        </Text>
-        <Tag bordered={false}>{session.batch_count} 个批次</Tag>
-      </Space>
-    ),
-    extra: <Text type="secondary">{formatBytes(session.size_bytes)}</Text>,
-    children: (
-      <div style={{ padding: '0 2px' }}>
-        {(session.batches || []).map((batch) => (
-          <BatchRow
-            key={`${session.session_id}-${batch.batch_id}`}
-            batch={batch}
-            checked={selected.has(batch.batch_id)}
-            deleting={deleting}
-            onToggle={toggleBatch}
-            onPreview={openPreview}
-          />
-        ))}
-      </div>
-    ),
-  }));
+  const collapseItems = filteredSessions.map((session) => {
+    const displayTitle = formatSessionTitle(session.title) || '未命名对话';
+    return {
+      key: session.session_id,
+      label: (
+        <Space size={8} wrap style={{ maxWidth: '100%' }}>
+          <Text
+            strong
+            style={{
+              maxWidth: 360,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+            title={displayTitle}
+          >
+            {displayTitle}
+          </Text>
+          <Tooltip title={`对话 ID：${session.session_id}`}>
+            <Text type="secondary" copyable={{ text: session.session_id }} style={{ fontSize: 12 }}>
+              {shortSessionId(session.session_id)}
+            </Text>
+          </Tooltip>
+          <Tag bordered={false}>{session.batch_count} 个批次</Tag>
+        </Space>
+      ),
+      extra: <Text type="secondary">{formatBytes(session.size_bytes)}</Text>,
+      children: (
+        <div style={{ padding: '0 2px' }}>
+          {(session.batches || []).map((batch) => (
+            <BatchRow
+              key={`${session.session_id}-${batch.batch_id}`}
+              batch={batch}
+              checked={selected.has(batch.batch_id)}
+              deleting={deleting}
+              onToggle={toggleBatch}
+              onPreview={openPreview}
+            />
+          ))}
+        </div>
+      ),
+    };
+  });
 
   return (
     <>
@@ -409,6 +464,14 @@ export default function AttachmentCacheManager({ apiBase, active }) {
               background: 'var(--t-card)',
             }}
           >
+            <Input.Search
+              allowClear
+              value={searchQuery}
+              placeholder="输入完整或部分对话 ID"
+              aria-label="按对话 ID 搜索附件缓存"
+              onChange={(event) => setSearchQuery(event.target.value)}
+              style={{ maxWidth: 420, marginBottom: 14 }}
+            />
             <div
               style={{
                 display: 'flex',
@@ -421,10 +484,10 @@ export default function AttachmentCacheManager({ apiBase, active }) {
               <Checkbox
                 checked={allSelected}
                 indeterminate={partiallySelected}
-                disabled={allBatchIds.length === 0 || deleting}
+                disabled={visibleBatchIds.length === 0 || deleting}
                 onChange={(event) => toggleAll(event.target.checked)}
               >
-                全选全部对话中的批次
+                {searchQuery.trim() ? '全选搜索结果中的批次' : '全选全部对话中的批次'}
               </Checkbox>
               {selectedCount > 0 && (
                 <Text type="secondary">
@@ -442,7 +505,9 @@ export default function AttachmentCacheManager({ apiBase, active }) {
             ) : (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="暂无关联对话的附件缓存"
+                description={searchQuery.trim()
+                  ? '未找到匹配该对话 ID 的附件缓存'
+                  : '暂无关联对话的附件缓存'}
               />
             )}
           </div>
