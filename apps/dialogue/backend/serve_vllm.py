@@ -1236,56 +1236,6 @@ def _model_image_path_to_data_url(
         return None
 
 
-def _limit_ctx_history_images(
-    ctx: List[Dict[str, Any]],
-    max_history_images: int,
-) -> List[Dict[str, Any]]:
-    """Keep current-turn images; budget images from prior user turns.
-
-    ``max_history_images=0`` means only the latest user turn may carry images.
-    """
-
-    if not ctx:
-        return ctx
-    budget = max(0, int(max_history_images))
-    last_user_idx = None
-    for index in range(len(ctx) - 1, -1, -1):
-        if ctx[index].get("role") == "user":
-            last_user_idx = index
-            break
-
-    prior_user_indices = [
-        index
-        for index, message in enumerate(ctx)
-        if message.get("role") == "user"
-        and index != last_user_idx
-        and (message.get("images") or [])
-    ]
-    keep_for: Dict[int, List[Any]] = {}
-    remaining = budget
-    for index in reversed(prior_user_indices):
-        images = list(ctx[index].get("images") or [])
-        if remaining <= 0:
-            keep_for[index] = []
-            continue
-        selected = images[:remaining]
-        keep_for[index] = selected
-        remaining -= len(selected)
-
-    limited: List[Dict[str, Any]] = []
-    for index, message in enumerate(ctx):
-        item = dict(message)
-        if index == last_user_idx:
-            limited.append(item)
-            continue
-        if index in keep_for:
-            item["images"] = keep_for[index]
-        elif item.get("role") == "user" and item.get("images"):
-            item["images"] = []
-        limited.append(item)
-    return limited
-
-
 def _dedupe_messages(values: List[str]) -> List[str]:
     unique: List[str] = []
     seen = set()
@@ -2162,14 +2112,12 @@ _RUNTIME_ATTACHMENT_CONFIG_FIELDS = (
     "max_dicom_frames_per_file",
     "max_dicom_model_images",
     "max_image_long_side",
-    "max_history_images",
 )
 _RUNTIME_ATTACHMENT_UPDATE_FIELDS = frozenset(
     {
         "max_dicom_frames_per_file",
         "max_dicom_model_images",
         "max_image_long_side",
-        "max_history_images",
     }
 )
 

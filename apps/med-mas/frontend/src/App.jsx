@@ -85,9 +85,27 @@ export default function App() {
     subStatus: '',
     progressPct: 0,
   });
-  const models = [
-    { name: 'med-mas', display_name: 'G9-V-Med' },
-  ];
+  const [models, setModels] = React.useState([]);
+  const [defaultModel, setDefaultModel] = React.useState('');
+
+  React.useEffect(() => {
+    const apiBase = (import.meta.env.VITE_API_BASE && String(import.meta.env.VITE_API_BASE).trim())
+      ? String(import.meta.env.VITE_API_BASE).trim().replace(/\/$/, '')
+      : '/api/med-mas';
+    const controller = new AbortController();
+    fetch(`${apiBase}/models`, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((d) => {
+        const next = Array.isArray(d.models) ? d.models : [];
+        setModels(next);
+        setDefaultModel(d.default_model || next[0]?.name || '');
+      })
+      .catch(() => {
+        setModels([]);
+        setDefaultModel('');
+      });
+    return () => controller.abort();
+  }, []);
 
   return (
     <div className="wt-root" data-theme={theme} style={pageStyle}>
@@ -102,7 +120,7 @@ export default function App() {
         <div style={mainColumnStyle}>
           <DiagnosisWorkspace
             models={models}
-            defaultModel="med-mas"
+            defaultModel={defaultModel}
             onRailStatusChange={setRailStatus}
           />
         </div>

@@ -8,6 +8,7 @@ import {
   Drawer,
   Input,
   InputNumber,
+  Popover,
   Select,
   Space,
   Spin,
@@ -19,6 +20,7 @@ import {
   theme as antdTheme,
 } from 'antd';
 import {
+  QuestionCircleOutlined,
   ReloadOutlined,
   SaveOutlined,
   SettingOutlined,
@@ -29,6 +31,36 @@ import ModelConfigManager from './ModelConfigManager.jsx';
 
 const { Paragraph, Text, Title } = Typography;
 const { TextArea } = Input;
+
+const INGESTION_LIMIT_HELP = {
+  'file-size': '单文件大小（max_file_bytes）：单个附件不能超过这个大小。例：一个 70MB DICOM 会被拒。',
+  'file-count': '单批文件数（max_files）：一次上传（一个 batch）最多多少个文件。例：拖进文件夹里有 80 个文件会报超限。',
+  'batch-size': '单批总大小（max_batch_bytes）：这一批所有文件加起来的总字节上限。例：40 个各 8MB 的文件合计 320MB，即使个数没超也会拒。',
+  'batch-count': '单次聊天批次数（max_chat_batches）：一次聊天请求最多引用多少个已解析的附件批次。例：你连续上传了 20 批资料，发送时最多带上其中 16 批。',
+  depth: '目录最大深度（max_depth）：上传文件夹时，相对路径最多嵌套几层。例：a/b/c/... 超过 8 层会报目录过深。',
+  'text-summary': '单文件文本摘要（max_text_chars）：PDF/文本/CDA 等解析后，写入摘要的单文件文本上限。例：长 PDF 只截前约 6000 字进摘要。',
+  'chat-summary': '聊天注入摘要（max_chat_summary_chars）：真正塞进模型 prompt 的附件文字摘要总长度上限。例：多份报告拼起来超过 12000 字会被截断。',
+};
+
+function limitLabelWithHelp(title, helpText) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span>{title}</span>
+      <Popover
+        trigger="click"
+        placement="topLeft"
+        content={<div style={{ maxWidth: 360, lineHeight: 1.6 }}>{helpText}</div>}
+      >
+        <QuestionCircleOutlined
+          role="button"
+          tabIndex={0}
+          aria-label={`${title}说明`}
+          style={{ opacity: 0.55, cursor: 'pointer', fontSize: 13 }}
+        />
+      </Popover>
+    </span>
+  );
+}
 
 const PARAMETER_FIELDS = [
   { key: 'temperature', label: 'Temperature', min: 0, max: 2, step: 0.05 },
@@ -99,7 +131,6 @@ function SystemConfigDrawer({
     max_dicom_frames_per_file: null,
     max_dicom_model_images: null,
     max_image_long_side: null,
-    max_history_images: null,
   });
   const [runtimeLoading, setRuntimeLoading] = useState(false);
   const [runtimeSaving, setRuntimeSaving] = useState(false);
@@ -139,7 +170,6 @@ function SystemConfigDrawer({
         max_dicom_frames_per_file: attachments.max_dicom_frames_per_file,
         max_dicom_model_images: attachments.max_dicom_model_images,
         max_image_long_side: attachments.max_image_long_side,
-        max_history_images: attachments.max_history_images,
       });
     } catch (error) {
       setRuntimeConfig(null);
@@ -198,10 +228,7 @@ function SystemConfigDrawer({
     && runtimeDraft.max_dicom_model_images <= 256
     && Number.isInteger(runtimeDraft.max_image_long_side)
     && runtimeDraft.max_image_long_side >= 256
-    && runtimeDraft.max_image_long_side <= 4096
-    && Number.isInteger(runtimeDraft.max_history_images)
-    && runtimeDraft.max_history_images >= 0
-    && runtimeDraft.max_history_images <= 256;
+    && runtimeDraft.max_image_long_side <= 4096;
 
   const saveRuntimeConfig = async () => {
     if (!runtimeDraftValid) return;
@@ -213,7 +240,6 @@ function SystemConfigDrawer({
           max_dicom_frames_per_file: runtimeDraft.max_dicom_frames_per_file,
           max_dicom_model_images: runtimeDraft.max_dicom_model_images,
           max_image_long_side: runtimeDraft.max_image_long_side,
-          max_history_images: runtimeDraft.max_history_images,
         },
       });
       setRuntimeConfig(response.data);
@@ -222,7 +248,6 @@ function SystemConfigDrawer({
         max_dicom_frames_per_file: attachments.max_dicom_frames_per_file,
         max_dicom_model_images: attachments.max_dicom_model_images,
         max_image_long_side: attachments.max_image_long_side,
-        max_history_images: attachments.max_history_images,
       });
       message.success('图像与 DICOM 运行时配置已保存');
     } catch (error) {
@@ -246,13 +271,41 @@ function SystemConfigDrawer({
   const attachmentConfig = runtimeConfig?.attachments || {};
   const limits = attachmentConfig.limits || attachmentConfig;
   const limitItems = [
-    { key: 'file-size', label: '单文件大小', children: formatBytes(limits.max_file_bytes) },
-    { key: 'file-count', label: '单批文件数', children: limits.max_files ?? '—' },
-    { key: 'batch-size', label: '单批总大小', children: formatBytes(limits.max_batch_bytes) },
-    { key: 'batch-count', label: '单次聊天批次数', children: limits.max_chat_batches ?? '—' },
-    { key: 'depth', label: '目录最大深度', children: limits.max_depth ?? '—' },
-    { key: 'text-summary', label: '单文件文本摘要', children: limits.max_text_chars == null ? '—' : `${limits.max_text_chars} 字符` },
-    { key: 'chat-summary', label: '聊天注入摘要', children: limits.max_chat_summary_chars == null ? '—' : `${limits.max_chat_summary_chars} 字符` },
+    {
+      key: 'file-size',
+      label: limitLabelWithHelp('单文件大小', INGESTION_LIMIT_HELP['file-size']),
+      children: formatBytes(limits.max_file_bytes),
+    },
+    {
+      key: 'file-count',
+      label: limitLabelWithHelp('单批文件数', INGESTION_LIMIT_HELP['file-count']),
+      children: limits.max_files ?? '—',
+    },
+    {
+      key: 'batch-size',
+      label: limitLabelWithHelp('单批总大小', INGESTION_LIMIT_HELP['batch-size']),
+      children: formatBytes(limits.max_batch_bytes),
+    },
+    {
+      key: 'batch-count',
+      label: limitLabelWithHelp('单次聊天批次数', INGESTION_LIMIT_HELP['batch-count']),
+      children: limits.max_chat_batches ?? '—',
+    },
+    {
+      key: 'depth',
+      label: limitLabelWithHelp('目录最大深度', INGESTION_LIMIT_HELP.depth),
+      children: limits.max_depth ?? '—',
+    },
+    {
+      key: 'text-summary',
+      label: limitLabelWithHelp('单文件文本摘要', INGESTION_LIMIT_HELP['text-summary']),
+      children: limits.max_text_chars == null ? '—' : `${limits.max_text_chars} 字符`,
+    },
+    {
+      key: 'chat-summary',
+      label: limitLabelWithHelp('聊天注入摘要', INGESTION_LIMIT_HELP['chat-summary']),
+      children: limits.max_chat_summary_chars == null ? '—' : `${limits.max_chat_summary_chars} 字符`,
+    },
   ];
 
   const modelTab = (
@@ -459,24 +512,6 @@ function SystemConfigDrawer({
                 />
                 <Text type="secondary" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
                   max_image_long_side：送入模型前把图像长边缩到该像素上限，间接减少每张图占用的视觉 token。
-                </Text>
-              </label>
-              <label>
-                <Text style={{ display: 'block', marginBottom: 6 }}>历史轮次最多保留图像数</Text>
-                <InputNumber
-                  value={runtimeDraft.max_history_images}
-                  min={0}
-                  max={256}
-                  step={1}
-                  precision={0}
-                  onChange={(value) => setRuntimeDraft((current) => ({
-                    ...current,
-                    max_history_images: value,
-                  }))}
-                  style={{ width: '100%' }}
-                />
-                <Text type="secondary" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
-                  max_history_images：历史对话里最多再带多少张旧图给模型；0 表示只保留本轮图像，避免越聊越超长。
                 </Text>
               </label>
             </div>

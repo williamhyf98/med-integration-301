@@ -56,7 +56,6 @@ class IngestionConfig:
     max_dicom_frames_per_file: int = 8
     max_dicom_model_images: int = 64
     max_image_long_side: int = 1600
-    max_history_images: int = 0
     read_chunk_bytes: int = 1024 * 1024
     allowed_extensions: FrozenSet[str] = field(
         default_factory=lambda: frozenset(SUPPORTED_SUFFIXES)
@@ -104,9 +103,6 @@ class IngestionConfig:
             ),
             max_image_long_side=_env_int(
                 "DIALOGUE_ATTACHMENT_MAX_IMAGE_LONG_SIDE", 1600
-            ),
-            max_history_images=_env_int(
-                "DIALOGUE_ATTACHMENT_MAX_HISTORY_IMAGES", 0
             ),
             read_chunk_bytes=_env_int("DIALOGUE_ATTACHMENT_READ_CHUNK_BYTES", 1024 * 1024),
             allowed_extensions=extensions,
@@ -164,7 +160,6 @@ class AttachmentService:
         max_dicom_frames_per_file: Any = _RUNTIME_UNSET,
         max_dicom_model_images: Any = _RUNTIME_UNSET,
         max_image_long_side: Any = _RUNTIME_UNSET,
-        max_history_images: Any = _RUNTIME_UNSET,
     ) -> IngestionConfig:
         """原子替换可运行时调整的图像预算，其他配置保持不变。"""
 
@@ -189,13 +184,6 @@ class AttachmentService:
                 max_image_long_side,
                 minimum=256,
                 maximum=4096,
-            )
-        if max_history_images is not _RUNTIME_UNSET:
-            updates["max_history_images"] = _validate_runtime_int(
-                "max_history_images",
-                max_history_images,
-                minimum=0,
-                maximum=256,
             )
 
         with self._config_lock:

@@ -591,24 +591,10 @@ def test_dicom_limits_are_loaded_from_environment(
     monkeypatch.setenv("DIALOGUE_ATTACHMENT_DICOM_FRAMES_PER_FILE", "5")
     monkeypatch.setenv("DIALOGUE_ATTACHMENT_MAX_DICOM_IMAGES", "17")
     monkeypatch.setenv("DIALOGUE_ATTACHMENT_MAX_IMAGE_LONG_SIDE", "1024")
-    monkeypatch.setenv("DIALOGUE_ATTACHMENT_MAX_HISTORY_IMAGES", "2")
     config = IngestionConfig.from_env(backend_dir=tmp_path)
     assert config.max_dicom_frames_per_file == 5
     assert config.max_dicom_model_images == 17
     assert config.max_image_long_side == 1024
-    assert config.max_history_images == 2
-
-
-def test_history_images_env_allows_zero(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("DIALOGUE_ATTACHMENT_ROOT", str(tmp_path / "store"))
-    monkeypatch.delenv("DIALOGUE_ATTACHMENT_MAX_HISTORY_IMAGES", raising=False)
-    config = IngestionConfig.from_env(backend_dir=tmp_path)
-    assert config.max_history_images == 0
-    monkeypatch.setenv("DIALOGUE_ATTACHMENT_MAX_HISTORY_IMAGES", "0")
-    assert IngestionConfig.from_env(backend_dir=tmp_path).max_history_images == 0
 
 
 def test_runtime_update_changes_dicom_sampling_and_chat_budget(tmp_path: Path) -> None:
@@ -701,8 +687,6 @@ def test_runtime_config_snapshot_and_update_are_thread_safe(tmp_path: Path) -> N
         ("max_dicom_model_images", True),
         ("max_image_long_side", 128),
         ("max_image_long_side", 5000),
-        ("max_history_images", -1),
-        ("max_history_images", 257),
     ],
 )
 def test_runtime_config_service_rejects_invalid_values(

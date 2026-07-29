@@ -12,6 +12,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 export PATH="/home/huojianfan/.local/node22/bin:/home/huojianfan/miniconda3/bin:${PATH:-}"
 
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/load-model-env.sh"
+
 RUN_DIR="${REPO_ROOT}/run"
 mkdir -p "$RUN_DIR"
 GATEWAY_PID_FILE="${RUN_DIR}/gateway.pid"

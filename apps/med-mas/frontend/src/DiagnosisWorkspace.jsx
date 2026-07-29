@@ -418,6 +418,14 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
 
   // 全局（非 per-case）UI state
   const [model, setModel] = useState(defaultModel || (models[0]?.name ?? ''));
+  useEffect(() => {
+    if (!models.length) return;
+    setModel((prev) => {
+      if (prev && models.some((m) => m.name === prev)) return prev;
+      if (defaultModel && models.some((m) => m.name === defaultModel)) return defaultModel;
+      return models[0].name;
+    });
+  }, [models, defaultModel]);
   // 与后端 RAG_ENABLED 对齐；关闭时不展示任何 RAG 进度/配置文案
   const [ragEnabled, setRagEnabled] = useState(false);
   const ragEnabledRef = useRef(false);
@@ -445,7 +453,10 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
   const folderInputRef = useRef(null);
   const pendingTypeRef = useRef('other');
 
-  const modelLabel = () => 'G9-V-Med';
+  const modelLabel = (value) => {
+    const hit = models.find((m) => m.name === value);
+    return hit?.display_name || hit?.name || value || '未选择模型';
+  };
 
   // 启动时读 healthz.rag_enabled（经 /api/med-mas 前缀；网关会 rewrite 到 /healthz）
   useEffect(() => {
@@ -1163,6 +1174,7 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
       const fd = new FormData();
       fd.append('case_id', backendCaseId);
       fd.append('chief_complaint', item.chiefComplaint || '');
+      if (model) fd.append('model', model);
 
       let finalPayload = null;
       let sseErr = null;
@@ -1674,8 +1686,12 @@ export default function DiagnosisWorkspace({ onExit, models = [], defaultModel =
             </div>
           )}
           <select style={S.modelSel} value={model} onChange={(e) => setModel(e.target.value)} title="模型版本">
-            {models.length === 0 && <option value="">G9-V-Med</option>}
-            {models.map((m) => <option key={m.name} value={m.name}>G9-V-Med</option>)}
+            {models.length === 0 && <option value="">暂无可用模型</option>}
+            {models.map((m) => (
+              <option key={m.name} value={m.name}>
+                {m.display_name || m.name}
+              </option>
+            ))}
           </select>
           <button style={S.btnGhost} onClick={() => setPromptModalOpen(true)} title="配置各 agent 的 prompt 模板">⚙ Prompt 设置</button>
           <button

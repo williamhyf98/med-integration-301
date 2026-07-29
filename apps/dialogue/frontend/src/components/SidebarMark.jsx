@@ -2,7 +2,7 @@ import React from 'react';
 
 /**
  * 侧栏小标：`logo.png` 同形，着成 var(--accent)，随主题变化。
- * dialogue / med-trauma / med-mas 共用同一实现。
+ * dialogue / med-trauma 共用同一实现。
  */
 export default function SidebarMark({ style, alt = '九格' }) {
   const src = `${import.meta.env.BASE_URL}logo.png`;

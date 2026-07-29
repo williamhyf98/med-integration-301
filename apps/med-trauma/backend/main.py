@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from llm_client import ping as llm_ping, stream_chat
-from model_registry import AVAILABLE_MODELS, config_for_model
+from model_registry import config_for_model, list_available_models
 from prompt_builder import IMAGE_KEY_ORDER, build_chat_messages
 from schemas import AnalyzeStreamRequest
 
@@ -56,9 +56,9 @@ def _sse(payload: dict[str, Any]) -> str:
 
 @app.get("/models")
 def list_models():
-    default_model = AVAILABLE_MODELS[0]["name"]
+    models, default_model = list_available_models()
     return {
-        "models": AVAILABLE_MODELS,
+        "models": models,
         "default_model": default_model,
     }
 

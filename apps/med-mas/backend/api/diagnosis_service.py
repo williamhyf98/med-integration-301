@@ -1338,6 +1338,7 @@ async def generate_plan_for_case(
     *,
     chief_complaint: str = "",
     trace_id: Optional[str] = None,
+    model: str = "",
 ) -> Dict[str, Any]:
     """核心桥接：case_id → workflow → 落库 → 返回 GeneratePlanResponse dict。
 
@@ -1345,8 +1346,27 @@ async def generate_plan_for_case(
       case_dir 直接跑完整 workflow 保证产出质量最优。
     - workflow 结束不管 status 是 done 还是 needs_human，只要有
       report_draft 就 200 返回，前端根据 human_review_needed 展示蓝牌。
+    - ``model`` 对应 dialogue 注册表内部 id；空则使用 dialogue 默认模型。
     """
 
+    from backend.utils.llm_client import use_llm_model
+
+    async with use_llm_model(model or None):
+        return await _generate_plan_for_case_impl(
+            case_id,
+            chief_complaint=chief_complaint,
+            trace_id=trace_id,
+            model=model or "",
+        )
+
+
+async def _generate_plan_for_case_impl(
+    case_id: str,
+    *,
+    chief_complaint: str = "",
+    trace_id: Optional[str] = None,
+    model: str = "",
+) -> Dict[str, Any]:
     from backend.core.state import SOAPReport
     from scripts.run_from_data import _build_bundle_from_dirs
 
@@ -1358,7 +1378,11 @@ async def generate_plan_for_case(
     try:
         logger.info(
             "diagnosis.generate_plan begin",
-            extra={"case_id": case_id, "case_dir": str(case_dir)},
+            extra={
+                "case_id": case_id,
+                "case_dir": str(case_dir),
+                "model": model or "(default)",
+            },
         )
         from backend.core.progress_tracker import start_case as _pt_start
         _pt_start(case_id)
