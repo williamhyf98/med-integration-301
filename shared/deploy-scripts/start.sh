@@ -7,6 +7,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 export PATH="/home/huojianfan/miniconda3/bin:${PATH:-}"
 
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/load-model-env.sh"
+
 export DEMO_DEFAULT_MODEL="${DEMO_DEFAULT_MODEL:-Qwen3.5-122B-A10B-stage3-16k-ckpt212}"
 export DEMO_SKIP_MODEL_STARTUP="${DEMO_SKIP_MODEL_STARTUP:-1}"
 export VLLM_122B_API_BASE="${VLLM_122B_API_BASE:-http://10.31.112.47:8000/v1}"
@@ -32,6 +35,7 @@ echo ""
 echo "Started from: $REPO_ROOT"
 echo "  App: apps/dialogue"
 echo "  Default model: $DEMO_DEFAULT_MODEL (remote)"
+echo "  Builtin:  $DIALOGUE_MODEL_NAME → $DIALOGUE_MODEL_API_BASE ($DIALOGUE_MODEL_ID)"
 echo "  Frontend: http://127.0.0.1:${FRONTEND_PORT}/dialogue/"
 echo "  Backend:  http://127.0.0.1:${SERVE_PORT}/docs"
 echo "  tmux:     tmux attach -t med-display-backend"

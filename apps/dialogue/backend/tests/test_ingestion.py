@@ -238,6 +238,7 @@ def test_manifest_round_trip_and_controlled_text_preview(tmp_path: Path) -> None
         "preview_kind",
         "preview_url",
         "model_image_count",
+        "preview_frame_count",
     }
     assert "_preview" not in public_body["artifacts"][0]
     assert "_model_image_refs" not in public_body["artifacts"][0]
@@ -393,6 +394,91 @@ def test_multiframe_dicom_is_uniformly_sampled_with_explicit_warnings(tmp_path: 
     assert all(path.is_file() for path in model_paths)
 
 
+def test_multiframe_preview_supports_frame_index(tmp_path: Path) -> None:
+    service = _service(tmp_path, max_dicom_frames_per_file=4)
+    created = service.parse_inputs(
+        [
+            AttachmentInput(
+                filename="multi.dcm",
+                relative_path="dicom/multi.dcm",
+                data=_synthetic_dicom_bytes(frame_count=10),
+            )
+        ]
+    )
+    artifact = created.artifacts[0]
+    assert artifact.to_public_dict(created.batch_id)["preview_frame_count"] == 4
+
+    first = service.get_preview(created.batch_id, artifact.artifact_id, frame_index=0)
+    last = service.get_preview(created.batch_id, artifact.artifact_id, frame_index=3)
+    assert first.kind == "image"
+    assert first.frame_index == 0
+    assert first.frame_count == 4
+    assert first.path is not None and first.path.is_file()
+    assert last.frame_index == 3
+    assert last.frame_count == 4
+    assert last.path != first.path
+    assert last.path is not None and last.path.is_file()
+
+    with pytest.raises(AttachmentValidationError):
+        service.get_preview(created.batch_id, artifact.artifact_id, frame_index=4)
+    with pytest.raises(AttachmentValidationError):
+        service.get_preview(created.batch_id, artifact.artifact_id, frame_index=-1)
+
+
+def test_pdf_page_preview_discovers_derived_pages(tmp_path: Path) -> None:
+    from datetime import datetime, timezone
+
+    from ingestion.models import Artifact, BatchManifest
+
+    pil_image = pytest.importorskip("PIL.Image")
+    service = _service(tmp_path)
+    batch_id = "batch_" + ("a" * 24)
+    artifact_id = "art_" + ("b" * 16)
+    batch_dir = service.root / batch_id
+    derived = batch_dir / "derived"
+    derived.mkdir(parents=True)
+    for index in range(3):
+        path = derived / f"{artifact_id}_page_{index:03d}.png"
+        pil_image.new("RGB", (8, 8), color=(index * 40, 80, 120)).save(path)
+    contact = derived / f"{artifact_id}_pdf_preview.png"
+    pil_image.new("RGB", (8, 8), color=(200, 200, 200)).save(contact)
+
+    artifact = Artifact(
+        artifact_id=artifact_id,
+        filename="scan.pdf",
+        relative_path="originals/scan.pdf",
+        kind="document",
+        subtype="pdf_scanned",
+        status="ready",
+        included=True,
+        byte_size=12,
+        summary="scanned pdf",
+        metadata={"rendered_preview_pages": 3},
+        warnings=[],
+        preview_kind="image",
+        preview_ref=f"derived/{contact.name}",
+        model_image_refs=[],
+    )
+    manifest = BatchManifest(
+        batch_id=batch_id,
+        created_at=datetime.now(timezone.utc).isoformat(),
+        artifacts=[artifact],
+        summary_text="",
+        warnings=[],
+    )
+    (batch_dir / "manifest.json").write_text(
+        json.dumps(manifest.to_manifest_dict(), ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    preview0 = service.get_preview(batch_id, artifact_id, frame_index=0)
+    preview2 = service.get_preview(batch_id, artifact_id, frame_index=2)
+    assert preview0.frame_count == 3
+    assert preview0.path is not None and preview0.path.name.endswith("_page_000.png")
+    assert preview2.path is not None and preview2.path.name.endswith("_page_002.png")
+    assert artifact.to_public_dict(batch_id)["preview_frame_count"] == 3
+
+
 def test_multiframe_color_dicom_outputs_rgb_pngs(tmp_path: Path) -> None:
     pil_image = pytest.importorskip("PIL.Image")
     service = _service(tmp_path, max_dicom_frames_per_file=8)
@@ -504,9 +590,11 @@ def test_dicom_limits_are_loaded_from_environment(
     monkeypatch.setenv("DIALOGUE_ATTACHMENT_ROOT", str(tmp_path / "store"))
     monkeypatch.setenv("DIALOGUE_ATTACHMENT_DICOM_FRAMES_PER_FILE", "5")
     monkeypatch.setenv("DIALOGUE_ATTACHMENT_MAX_DICOM_IMAGES", "17")
+    monkeypatch.setenv("DIALOGUE_ATTACHMENT_MAX_IMAGE_LONG_SIDE", "1024")
     config = IngestionConfig.from_env(backend_dir=tmp_path)
     assert config.max_dicom_frames_per_file == 5
     assert config.max_dicom_model_images == 17
+    assert config.max_image_long_side == 1024
 
 
 def test_runtime_update_changes_dicom_sampling_and_chat_budget(tmp_path: Path) -> None:
@@ -597,6 +685,8 @@ def test_runtime_config_snapshot_and_update_are_thread_safe(tmp_path: Path) -> N
         ("max_dicom_model_images", 0),
         ("max_dicom_model_images", 257),
         ("max_dicom_model_images", True),
+        ("max_image_long_side", 128),
+        ("max_image_long_side", 5000),
     ],
 )
 def test_runtime_config_service_rejects_invalid_values(

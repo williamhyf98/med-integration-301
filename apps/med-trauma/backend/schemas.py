@@ -19,7 +19,7 @@ class AnalyzeStreamRequest(BaseModel):
     scene: str = ""
     stage_label: str
     description: str = ""
-    model: str = "G9-V-Med"
+    model: str = ""
     # deprecated：已忽略；prompt 一律由 prompt_builder 阶段模板 + 请求字段拼接
     sample_id: str = ""
     # eval = 战创伤专用五段模板；plain = 仅场景+描述+图片（通用消融）

@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any, FrozenSet, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from .models import Artifact, AttachmentInput, BatchManifest, ParseOutcome
 from .parsers import SUPPORTED_SUFFIXES, parse_staged_file
@@ -55,6 +55,7 @@ class IngestionConfig:
     max_chat_batches: int = 16
     max_dicom_frames_per_file: int = 8
     max_dicom_model_images: int = 64
+    max_image_long_side: int = 1600
     read_chunk_bytes: int = 1024 * 1024
     allowed_extensions: FrozenSet[str] = field(
         default_factory=lambda: frozenset(SUPPORTED_SUFFIXES)
@@ -100,6 +101,9 @@ class IngestionConfig:
             max_dicom_model_images=_env_int(
                 "DIALOGUE_ATTACHMENT_MAX_DICOM_IMAGES", 64
             ),
+            max_image_long_side=_env_int(
+                "DIALOGUE_ATTACHMENT_MAX_IMAGE_LONG_SIDE", 1600
+            ),
             read_chunk_bytes=_env_int("DIALOGUE_ATTACHMENT_READ_CHUNK_BYTES", 1024 * 1024),
             allowed_extensions=extensions,
         )
@@ -111,6 +115,8 @@ class PreviewResource:
     media_type: Optional[str] = None
     path: Optional[Path] = None
     text: Optional[str] = None
+    frame_index: int = 0
+    frame_count: int = 1
 
 
 @dataclass(frozen=True)
@@ -132,6 +138,7 @@ class AttachmentService:
     def __init__(self, config: Optional[IngestionConfig] = None):
         initial_config = config or IngestionConfig.from_env()
         self._config_lock = threading.RLock()
+        self._storage_lock = threading.RLock()
         self._config = initial_config
         self.root = initial_config.root.resolve()
 
@@ -152,8 +159,9 @@ class AttachmentService:
         *,
         max_dicom_frames_per_file: Any = _RUNTIME_UNSET,
         max_dicom_model_images: Any = _RUNTIME_UNSET,
+        max_image_long_side: Any = _RUNTIME_UNSET,
     ) -> IngestionConfig:
-        """原子替换可运行时调整的 DICOM 预算，其他配置保持不变。"""
+        """原子替换可运行时调整的图像预算，其他配置保持不变。"""
 
         updates = {}
         if max_dicom_frames_per_file is not _RUNTIME_UNSET:
@@ -169,6 +177,13 @@ class AttachmentService:
                 max_dicom_model_images,
                 minimum=1,
                 maximum=256,
+            )
+        if max_image_long_side is not _RUNTIME_UNSET:
+            updates["max_image_long_side"] = _validate_runtime_int(
+                "max_image_long_side",
+                max_image_long_side,
+                minimum=256,
+                maximum=4096,
             )
 
         with self._config_lock:
@@ -301,9 +316,72 @@ class AttachmentService:
             raise AttachmentNotFoundError("manifest 批次标识不匹配")
         return manifest
 
-    def get_preview(self, batch_id: str, artifact_id: str) -> PreviewResource:
+    def list_stored_batches(self) -> List[Dict[str, Any]]:
+        """列出完整批次及其整目录占用，不跟随符号链接。"""
+
+        with self._storage_lock:
+            if not self.root.is_dir():
+                return []
+            batches: List[Dict[str, Any]] = []
+            for entry in sorted(self.root.iterdir(), key=lambda item: item.name):
+                if not _BATCH_ID_RE.fullmatch(entry.name) or entry.is_symlink():
+                    continue
+                try:
+                    if not entry.is_dir():
+                        continue
+                    manifest = self.load_manifest(entry.name)
+                    size_bytes = _directory_size(entry)
+                except (AttachmentError, OSError):
+                    continue
+                batches.append(
+                    {
+                        "batch_id": entry.name,
+                        "created_at": manifest.created_at,
+                        "_modified_at": entry.stat().st_mtime,
+                        "size_bytes": size_bytes,
+                        "manifest": manifest.to_public_dict(),
+                    }
+                )
+            return batches
+
+    def delete_batches(self, batch_ids: Sequence[str]) -> Dict[str, int]:
+        """安全删除批次整目录；缺失批次按幂等成功处理。"""
+
+        if isinstance(batch_ids, (str, bytes)) or not isinstance(batch_ids, Sequence):
+            raise AttachmentValidationError("batch_ids 必须是字符串数组")
+        unique_ids: List[str] = []
+        for batch_id in batch_ids:
+            if not isinstance(batch_id, str):
+                raise AttachmentValidationError("batch_ids 只能包含字符串")
+            self._validate_batch_id(batch_id)
+            if batch_id not in unique_ids:
+                unique_ids.append(batch_id)
+
+        deleted_count = 0
+        deleted_bytes = 0
+        with self._storage_lock:
+            for batch_id in unique_ids:
+                batch_dir = self._contained_path(self.root, self.root / batch_id)
+                if not batch_dir.exists():
+                    continue
+                if batch_dir.is_symlink() or not batch_dir.is_dir():
+                    raise AttachmentValidationError(f"附件批次目录非法：{batch_id}")
+                deleted_bytes += _directory_size(batch_dir)
+                shutil.rmtree(batch_dir)
+                deleted_count += 1
+        return {"deleted_count": deleted_count, "deleted_bytes": deleted_bytes}
+
+    def get_preview(
+        self,
+        batch_id: str,
+        artifact_id: str,
+        *,
+        frame_index: int = 0,
+    ) -> PreviewResource:
         if not _ARTIFACT_ID_RE.fullmatch(artifact_id or ""):
             raise AttachmentValidationError("artifact_id 格式非法")
+        if type(frame_index) is not int:
+            raise AttachmentValidationError("frame 必须是整数")
         manifest = self.load_manifest(batch_id)
         artifact = next(
             (item for item in manifest.artifacts if item.artifact_id == artifact_id),
@@ -314,22 +392,40 @@ class AttachmentService:
         if artifact.preview_kind not in {"text", "image"} or not artifact.preview_ref:
             raise AttachmentNotFoundError("该附件没有可用预览")
 
-        ref = _normalize_internal_ref(artifact.preview_ref)
-        parts = PurePosixPath(ref).parts
-        if len(parts) != 2 or parts[0] != "derived":
-            raise AttachmentNotFoundError("manifest 中的预览引用非法")
         batch_dir = self._contained_path(self.root, self.root / batch_id)
-        preview_path = self._contained_path(batch_dir, batch_dir.joinpath(*parts))
-        if not preview_path.is_file():
-            raise AttachmentNotFoundError("预览文件不存在")
-
         if artifact.preview_kind == "text":
+            if frame_index != 0:
+                raise AttachmentValidationError("文本预览不支持多帧切换")
+            ref = _normalize_internal_ref(artifact.preview_ref)
+            parts = PurePosixPath(ref).parts
+            if len(parts) != 2 or parts[0] != "derived":
+                raise AttachmentNotFoundError("manifest 中的预览引用非法")
+            preview_path = self._contained_path(batch_dir, batch_dir.joinpath(*parts))
+            if not preview_path.is_file():
+                raise AttachmentNotFoundError("预览文件不存在")
             if preview_path.suffix.lower() != ".txt":
                 raise AttachmentNotFoundError("文本预览类型不匹配")
             return PreviewResource(
                 kind="text",
                 text=preview_path.read_text(encoding="utf-8", errors="replace"),
+                frame_index=0,
+                frame_count=1,
             )
+
+        refs = self._resolve_preview_image_refs(batch_dir, artifact)
+        if not refs:
+            raise AttachmentNotFoundError("该附件没有可用图片预览")
+        if frame_index < 0 or frame_index >= len(refs):
+            raise AttachmentValidationError(
+                f"frame 超出范围：0..{len(refs) - 1}"
+            )
+        ref = _normalize_internal_ref(refs[frame_index])
+        parts = PurePosixPath(ref).parts
+        if len(parts) != 2 or parts[0] != "derived":
+            raise AttachmentNotFoundError("manifest 中的预览引用非法")
+        preview_path = self._contained_path(batch_dir, batch_dir.joinpath(*parts))
+        if not preview_path.is_file():
+            raise AttachmentNotFoundError("预览文件不存在")
 
         media_types = {
             ".png": "image/png",
@@ -340,7 +436,46 @@ class AttachmentService:
         media_type = media_types.get(preview_path.suffix.lower())
         if media_type is None:
             raise AttachmentNotFoundError("图片预览类型不在白名单内")
-        return PreviewResource(kind="image", path=preview_path, media_type=media_type)
+        return PreviewResource(
+            kind="image",
+            path=preview_path,
+            media_type=media_type,
+            frame_index=frame_index,
+            frame_count=len(refs),
+        )
+
+    def _resolve_preview_image_refs(
+        self,
+        batch_dir: Path,
+        artifact: Artifact,
+    ) -> List[str]:
+        """解析同一 artifact 下可切换的图片预览序列（DICOM 帧 / PDF 页等）。"""
+
+        if artifact.model_image_refs:
+            return list(artifact.model_image_refs)
+
+        derived_dir = self._contained_path(batch_dir, batch_dir / "derived")
+        if derived_dir.is_dir():
+            page_paths = sorted(derived_dir.glob(f"{artifact.artifact_id}_page_*.png"))
+            if page_paths:
+                return [
+                    PurePosixPath("derived", path.name).as_posix()
+                    for path in page_paths
+                    if path.is_file() and not path.is_symlink()
+                ]
+            frame_paths = sorted(
+                derived_dir.glob(f"{artifact.artifact_id}_dicom_frame_*.png")
+            )
+            if frame_paths:
+                return [
+                    PurePosixPath("derived", path.name).as_posix()
+                    for path in frame_paths
+                    if path.is_file() and not path.is_symlink()
+                ]
+
+        if artifact.preview_kind == "image" and artifact.preview_ref:
+            return [artifact.preview_ref]
+        return []
 
     def build_chat_context(
         self,
@@ -547,6 +682,7 @@ class AttachmentService:
                     derived_dir=derived_dir,
                     max_text_chars=config.max_text_chars,
                     max_dicom_frames_per_file=config.max_dicom_frames_per_file,
+                    max_image_long_side=config.max_image_long_side,
                 )
             except Exception as exc:
                 outcome = ParseOutcome(
@@ -795,6 +931,22 @@ def _dedupe_strings(values: Iterable[str]) -> List[str]:
         seen.add(text)
         unique.append(text)
     return unique
+
+
+def _directory_size(root: Path) -> int:
+    total = 0
+    for current_root, dirs, files in os.walk(root, followlinks=False):
+        current = Path(current_root)
+        dirs[:] = [name for name in dirs if not (current / name).is_symlink()]
+        for name in files:
+            path = current / name
+            if path.is_symlink():
+                continue
+            try:
+                total += path.stat().st_size
+            except FileNotFoundError:
+                continue
+    return total
 
 
 def _compact_json_value(value: Any, *, depth: int = 0) -> Any:

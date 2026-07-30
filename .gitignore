@@ -41,6 +41,9 @@ tmp_hulumed_images/
 *.whl
 *.zip
 
+# Offline vLLM runtime build output (conda-pack, ~19G)
+.vllm-build/
+
 # Benchmark/training analysis data
 benchmark_results/
 training_data_analysis/

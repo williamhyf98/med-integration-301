@@ -152,15 +152,19 @@ Content-Type: application/json
 {
   "attachments": {
     "max_dicom_frames_per_file": 18,
-    "max_dicom_model_images": 96
+    "max_dicom_model_images": 96,
+    "max_image_long_side": 1024
   }
 }
 ```
 
-范围：
+范围与含义：
 
-- `max_dicom_frames_per_file`: 1～64
-- `max_dicom_model_images`: 1～256
+- `max_dicom_frames_per_file`（1～64）：每个 DICOM 最多抽取多少帧生成图片
+- `max_dicom_model_images`（1～256）：本轮请求最多把多少张 DICOM 派生图塞进模型
+- `max_image_long_side`（256～4096，默认 1600）：送入模型前图像长边像素上限
+
+历史轮次的图像不做张数裁剪：会话上下文中此前各轮带过的图会继续进入后续请求。
 
 响应中的 `persistence` 为 `process_runtime`，表示配置不会写入 `.env`。
 

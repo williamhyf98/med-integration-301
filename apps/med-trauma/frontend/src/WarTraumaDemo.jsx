@@ -66,11 +66,35 @@ import {
 } from './warTrauma/utils';
 
 const BRIEFING_TRANSITION_MS = 420;
-const DEFAULT_ANALYSIS_MODEL = 'G9-V-Med';
+const DEFAULT_ANALYSIS_MODEL = '';
+
+/** offline 构建设 VITE_ENABLE_MED_MAS=false；301 默认保留重症入口 */
+const ENABLE_MED_MAS = import.meta.env.VITE_ENABLE_MED_MAS !== 'false';
+
+/** 多源输入辅助诊疗（med-mas）。网关同域 /med-mas/；直连 trauma 时跳 :5142 */
+function openMedMasApp() {
+  if (!ENABLE_MED_MAS) return;
+  const configured = (import.meta.env.VITE_MED_MAS_APP_URL && String(import.meta.env.VITE_MED_MAS_APP_URL).trim())
+    ? String(import.meta.env.VITE_MED_MAS_APP_URL).trim()
+    : '';
+  if (configured) {
+    window.location.assign(configured);
+    return;
+  }
+  const { protocol, hostname, port } = window.location;
+  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const target = onGateway
+    ? '/med-mas/'
+    : `${protocol}//${hostname}:5142/med-mas/`;
+  window.location.assign(target);
+}
+
+function modelOptionLabel(model) {
+  return model?.display_name || model?.name || '';
+}
 
 function pickDefaultAnalysisModel(models, serverDefault) {
   const names = (models || []).map((m) => m.name);
-  if (names.includes(DEFAULT_ANALYSIS_MODEL)) return DEFAULT_ANALYSIS_MODEL;
   if (serverDefault && names.includes(serverDefault)) return serverDefault;
   return names[0] || '';
 }
@@ -520,16 +544,17 @@ export default function WarTraumaDemo({ onExit }) {
     fetch(`${API_BASE}/models`, { signal: controller.signal })
       .then((r) => r.json())
       .then((d) => {
-        setModels((d.models || []).map((m) => ({ ...m, display_name: 'G9-V-Med' })));
-        setModel(pickDefaultAnalysisModel(d.models, d.default_model));
+        const nextModels = d.models || [];
+        setModels(nextModels);
+        setModel(pickDefaultAnalysisModel(nextModels, d.default_model));
       })
       .catch(() => {});
     fetch(`${API_BASE}/llm/ping`, { signal: controller.signal })
       .then((r) => r.json())
       .then((d) => {
         if (!d.ok) {
-          const msg = d.error || 'G9-V-Med 暂不可用，请检查 backend/.env 中的 VLLM_G9V_BASE_URL / VLLM_G9V_MODEL';
-          const isConfigHint = /VLLM_G9V|vLLM|连接|ECONNREFUSED/i.test(msg);
+          const msg = d.error || '模型服务暂不可用，请检查 dialogue 模型配置与 vLLM 连通性';
+          const isConfigHint = /VLLM|dialogue|连接|ECONNREFUSED|registry/i.test(msg);
           showToast(msg, isConfigHint ? 'info' : 'error');
         }
       })
@@ -1431,12 +1456,12 @@ export default function WarTraumaDemo({ onExit }) {
                     value={model}
                     onChange={(e) => changeAnalysisModel(e.target.value)}
                     style={S.composerSelectRailBriefing}
-                    title="G9-V-Med"
+                    title={modelOptionLabel(models.find((m) => m.name === model)) || '选择模型'}
                   >
                     {models.length > 0 ? models.map((m) => (
-                      <option key={m.name} value={m.name}>G9-V-Med</option>
+                      <option key={m.name} value={m.name}>{modelOptionLabel(m)}</option>
                     )) : (
-                      <option value={DEFAULT_ANALYSIS_MODEL}>G9-V-Med</option>
+                      <option value="">暂无可用模型</option>
                     )}
                   </select>
                 </div>
@@ -1473,12 +1498,12 @@ export default function WarTraumaDemo({ onExit }) {
                       ...S.composerSelectCompact,
                       ...(splitView ? S.composerSelectStack : {}),
                     }}
-                    title="G9-V-Med"
+                    title={modelOptionLabel(models.find((m) => m.name === model)) || '选择模型'}
                   >
                     {models.length > 0 ? models.map((m) => (
-                      <option key={m.name} value={m.name}>G9-V-Med</option>
+                      <option key={m.name} value={m.name}>{modelOptionLabel(m)}</option>
                     )) : (
-                      <option value={DEFAULT_ANALYSIS_MODEL}>G9-V-Med</option>
+                      <option value="">暂无可用模型</option>
                     )}
                   </select>
                 </div>
@@ -1955,33 +1980,21 @@ export default function WarTraumaDemo({ onExit }) {
             <CompassIcon color="var(--accent)" />
             {sidebarOpen && <span style={{ fontWeight: 500 }}>医学辅助对话助手</span>}
           </button>
-          <button
-            type="button"
-            className="dlg-nav-btn wt-hit wt-hit--nav"
-            title="重症辅助诊疗助手（/med-mas/）"
-            style={{
-              ...S.workEntryBtn,
-              ...(!sidebarOpen ? S.workEntryBtnCollapsed : {}),
-            }}
-            onClick={() => {
-              const override = (import.meta.env.VITE_MED_MAS_APP_URL && String(import.meta.env.VITE_MED_MAS_APP_URL).trim())
-                ? String(import.meta.env.VITE_MED_MAS_APP_URL).trim()
-                : '';
-              if (override) {
-                window.location.assign(override);
-                return;
-              }
-              const { protocol, hostname, port } = window.location;
-              const onGateway = !port || port === '80' || port === '443' || port === '3080';
-              const target = onGateway
-                ? '/med-mas/'
-                : `${protocol}//${hostname}:5142/med-mas/`;
-              window.location.assign(target);
-            }}
-          >
-            <CompassIcon color="var(--accent-teal)" />
-            {sidebarOpen && <span style={{ fontWeight: 500 }}>重症辅助诊疗助手</span>}
-          </button>
+          {ENABLE_MED_MAS && (
+            <button
+              type="button"
+              className="dlg-nav-btn wt-hit wt-hit--nav"
+              title="重症辅助诊疗助手（/med-mas/）"
+              style={{
+                ...S.workEntryBtn,
+                ...(!sidebarOpen ? S.workEntryBtnCollapsed : {}),
+              }}
+              onClick={openMedMasApp}
+            >
+              <CompassIcon color="var(--accent-teal)" />
+              {sidebarOpen && <span style={{ fontWeight: 500 }}>重症辅助诊疗助手</span>}
+            </button>
+          )}
 
           <div style={{ flex: 1, minHeight: 0 }} />
 

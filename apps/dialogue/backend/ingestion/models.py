@@ -92,7 +92,24 @@ class Artifact:
             "preview_kind": self.preview_kind,
             "preview_url": preview_url,
             "model_image_count": len(self.model_image_refs),
+            "preview_frame_count": self.preview_frame_count(),
         }
+
+    def preview_frame_count(self) -> int:
+        """公开可切换预览帧/页数量估计（实际以预览接口返回为准）。"""
+
+        if self.preview_kind != "image" or not self.preview_ref:
+            return 0
+        if self.model_image_refs:
+            return len(self.model_image_refs)
+        rendered_pages = self.metadata.get("rendered_preview_pages")
+        if isinstance(rendered_pages, int) and rendered_pages > 0:
+            return rendered_pages
+        selected_frames = self.metadata.get("selected_frames")
+        if isinstance(selected_frames, int) and selected_frames > 0:
+            return selected_frames
+        return 1
+
 
     def to_manifest_dict(self, batch_id: str) -> Dict[str, Any]:
         body = self.to_public_dict(batch_id)

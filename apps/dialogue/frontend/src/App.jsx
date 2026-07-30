@@ -27,6 +27,7 @@ import {
   sanitizeWarning,
   uploadAttachmentFiles,
 } from './attachmentUpload.js';
+import { copyText } from './clipboard.js';
 import useThemePreference from './hooks/useThemePreference';
 import BrandWordmark from './components/BrandWordmark';
 import SidebarMark from './components/SidebarMark';
@@ -53,6 +54,8 @@ const ANTAFU_URL = (import.meta.env.VITE_ANTAFU_URL && String(import.meta.env.VI
 const ANTAFU_PAGE_PATH = '/antafu';
 const ENABLE_ANTAFU_COMPARE = String(import.meta.env.VITE_ENABLE_ANTAFU_COMPARE || '').toLowerCase() === 'true';
 const ENABLE_RAG_DEMO = String(import.meta.env.VITE_ENABLE_RAG_DEMO || '').toLowerCase() === 'true';
+/** offline 构建设 VITE_ENABLE_MED_MAS=false；301 默认保留重症入口 */
+const ENABLE_MED_MAS = import.meta.env.VITE_ENABLE_MED_MAS !== 'false';
 // 稳定版（5173 部署）：只保留「健康问答 / 战创伤诊断」两个任务，隐藏报告解读/药盒识别/深度搜索/表格电子化与 3D 影像画廊
 const STABLE_DEMO = String(import.meta.env.VITE_STABLE_DEMO || '').toLowerCase() === 'true';
 // 稳定版保留的任务白名单
@@ -78,13 +81,13 @@ function openWarTraumaApp() {
 }
 
 /** 多源输入辅助诊疗（med-mas）。网关同域 /med-mas/；直连 dialogue 时跳 :5142 */
-const MED_MAS_APP_URL = (import.meta.env.VITE_MED_MAS_APP_URL && String(import.meta.env.VITE_MED_MAS_APP_URL).trim())
-  ? String(import.meta.env.VITE_MED_MAS_APP_URL).trim()
-  : '';
-
 function openMedMasApp() {
-  if (MED_MAS_APP_URL) {
-    window.location.assign(MED_MAS_APP_URL);
+  if (!ENABLE_MED_MAS) return;
+  const configured = (import.meta.env.VITE_MED_MAS_APP_URL && String(import.meta.env.VITE_MED_MAS_APP_URL).trim())
+    ? String(import.meta.env.VITE_MED_MAS_APP_URL).trim()
+    : '';
+  if (configured) {
+    window.location.assign(configured);
     return;
   }
   const { protocol, hostname, port } = window.location;
@@ -106,8 +109,10 @@ const MODEL_NAME_ALIAS = {
   'Burn-4B': 'G9-V-Med',
   'G9-V-Med_260320': 'G9-V-Med',
   'G9-V-Med-0320': 'G9-V-Med',
-  'med-mas': 'G9-V-Med',
 };
+if (ENABLE_MED_MAS) {
+  MODEL_NAME_ALIAS['med-mas'] = 'G9-V-Med';
+}
 /** 页面展示用模型名：后端显示名优先，其次使用已知别名，最后保留真实名称。 */
 function aliasModelName(name, models = []) {
   if (!name) return '';
@@ -1005,8 +1010,10 @@ const App = () => {
         return;
       }
       if (sp.get('view') === 'diagnosis') {
-        openMedMasApp();
-        return;
+        if (ENABLE_MED_MAS) {
+          openMedMasApp();
+          return;
+        }
       }
     } catch {
       // 忽略无效的页面查询参数，继续加载默认对话页。
@@ -2035,6 +2042,7 @@ const App = () => {
           {sidebarOpen && <span style={{ fontWeight: 500 }}>创伤辅助救治助手</span>}
         </button>
 
+        {ENABLE_MED_MAS && (
         <button
           className="dlg-nav-btn wt-hit wt-hit--nav"
           style={{
@@ -2047,6 +2055,7 @@ const App = () => {
           <CompassOutlined style={{ color: 'var(--accent-teal)' }} />
           {sidebarOpen && <span style={{ fontWeight: 500 }}>重症辅助诊疗助手</span>}
         </button>
+        )}
 
         <button
           className="dlg-nav-btn wt-hit wt-hit--nav"
@@ -2128,6 +2137,60 @@ const App = () => {
                     >
                       <MoreOutlined style={{ color: 'var(--t04)', padding: 4, flexShrink: 0 }} onClick={(e) => e.stopPropagation()} />
                     </Dropdown>
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      marginTop: 2,
+                    }}
+                  >
+                    <span
+                      title={item.id}
+                      style={{
+                        minWidth: 0,
+                        flex: 1,
+                        fontSize: 10,
+                        lineHeight: 1.3,
+                        color: 'var(--t04)',
+                        fontFamily: 'Menlo, Monaco, Consolas, monospace',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {item.id}
+                    </span>
+                    <button
+                      type="button"
+                      title="复制对话 ID"
+                      aria-label={`复制对话 ID ${item.id}`}
+                      onClick={async (event) => {
+                        event.stopPropagation();
+                        const ok = await copyText(item.id);
+                        if (ok) {
+                          message.success('对话 ID 已复制');
+                        } else {
+                          message.error('复制失败，请手动复制');
+                        }
+                      }}
+                      style={{
+                        display: 'inline-grid',
+                        placeItems: 'center',
+                        width: 18,
+                        height: 18,
+                        flexShrink: 0,
+                        padding: 0,
+                        border: 0,
+                        borderRadius: 4,
+                        background: 'transparent',
+                        color: 'var(--t04)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <CopyOutlined style={{ fontSize: 10 }} />
+                    </button>
                   </div>
                   <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', marginTop: 2 }}>
                     {firstModel && (

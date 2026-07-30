@@ -59,6 +59,7 @@ def parse_staged_file(
     derived_dir: Path,
     max_text_chars: int,
     max_dicom_frames_per_file: int = 8,
+    max_image_long_side: int = 1600,
 ) -> ParseOutcome:
     """按后缀解析已安全落盘的单个文件。"""
 
@@ -72,13 +73,19 @@ def parse_staged_file(
     if suffix == ".pdf":
         return _parse_pdf(source_path, artifact_id, derived_dir, max_text_chars)
     if suffix in _IMAGE_SUFFIXES:
-        return _parse_image(source_path, artifact_id, derived_dir)
+        return _parse_image(
+            source_path,
+            artifact_id,
+            derived_dir,
+            max_long_side=max_image_long_side,
+        )
     if suffix in _DICOM_SUFFIXES:
         return _parse_dicom(
             source_path,
             artifact_id,
             derived_dir,
             max_frames=max_dicom_frames_per_file,
+            max_long_side=max_image_long_side,
         )
     if suffix in _WFDB_SUFFIXES:
         return _parse_wfdb(source_path, artifact_id, derived_dir)
@@ -409,7 +416,13 @@ def _parse_pdf(path: Path, artifact_id: str, derived_dir: Path, max_chars: int) 
     )
 
 
-def _parse_image(path: Path, artifact_id: str, derived_dir: Path) -> ParseOutcome:
+def _parse_image(
+    path: Path,
+    artifact_id: str,
+    derived_dir: Path,
+    *,
+    max_long_side: int = 1600,
+) -> ParseOutcome:
     try:
         from PIL import Image, ImageOps  # type: ignore
     except ImportError:
@@ -427,11 +440,12 @@ def _parse_image(path: Path, artifact_id: str, derived_dir: Path) -> ParseOutcom
         mode = probe.mode
         probe.verify()
 
+    side = max(256, int(max_long_side or 1600))
     derived_dir.mkdir(parents=True, exist_ok=True)
     out_path = derived_dir / f"{artifact_id}_thumbnail.png"
     with Image.open(path) as image:
         image = ImageOps.exif_transpose(image)
-        image.thumbnail((1600, 1600))
+        image.thumbnail((side, side))
         if image.mode not in {"RGB", "RGBA"}:
             image = image.convert("RGB")
         if image.mode == "RGBA":
@@ -445,7 +459,13 @@ def _parse_image(path: Path, artifact_id: str, derived_dir: Path) -> ParseOutcom
         subtype=(image_format or path.suffix.lstrip(".")).lower(),
         status="ready",
         summary=f"普通图片：{width}×{height}，格式 {image_format or path.suffix.lstrip('.').upper()}。",
-        metadata={"width": width, "height": height, "mode": mode, "format": image_format},
+        metadata={
+            "width": width,
+            "height": height,
+            "mode": mode,
+            "format": image_format,
+            "max_image_long_side": side,
+        },
         preview_kind="image",
         preview_ref=_derived_ref(derived_dir, out_path),
     )
@@ -491,6 +511,7 @@ def _parse_dicom(
     derived_dir: Path,
     *,
     max_frames: int,
+    max_long_side: int = 1600,
 ) -> ParseOutcome:
     try:
         import pydicom  # type: ignore
@@ -585,10 +606,12 @@ def _parse_dicom(
             artifact_id,
             derived_dir,
             max_frames=max_frames,
+            max_long_side=max_long_side,
         )
         metadata["total_frames"] = total_frames
         metadata["selected_frames"] = len(selected_indices)
         metadata["selected_indices"] = selected_indices
+        metadata["max_image_long_side"] = max(256, int(max_long_side or 1600))
         warnings.extend(render_warnings)
         render_degraded = len(selected_indices) != len(requested_indices)
         if total_frames != declared_frames:
@@ -656,6 +679,7 @@ def _render_dicom_frames(
     derived_dir: Path,
     *,
     max_frames: int,
+    max_long_side: int = 1600,
 ) -> Tuple[List[str], int, List[int], List[int], List[str]]:
     import numpy as np  # type: ignore
 
@@ -669,7 +693,11 @@ def _render_dicom_frames(
     warnings: List[str] = []
     for frame_index in requested_indices:
         try:
-            image = _dicom_frame_to_image(frames[frame_index], dataset)
+            image = _dicom_frame_to_image(
+                frames[frame_index],
+                dataset,
+                max_long_side=max_long_side,
+            )
             out_path = derived_dir / f"{artifact_id}_dicom_frame_{frame_index:06d}.png"
             image.save(out_path, format="PNG", optimize=True)
             refs.append(_derived_ref(derived_dir, out_path))
@@ -715,7 +743,12 @@ def _uniform_frame_indices(total_frames: int, max_frames: int) -> List[int]:
     ]
 
 
-def _dicom_frame_to_image(frame: Any, dataset: Any) -> Any:
+def _dicom_frame_to_image(
+    frame: Any,
+    dataset: Any,
+    *,
+    max_long_side: int = 1600,
+) -> Any:
     import numpy as np  # type: ignore
     from PIL import Image  # type: ignore
 
@@ -740,7 +773,8 @@ def _dicom_frame_to_image(frame: Any, dataset: Any) -> Any:
     else:
         raise ValueError(f"不支持的单帧像素维度：{tuple(array.shape)}")
 
-    image.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+    side = max(256, int(max_long_side or 1600))
+    image.thumbnail((side, side), Image.Resampling.LANCZOS)
     return image
 
 

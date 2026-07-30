@@ -69,6 +69,17 @@ logger = get_logger(__name__)
 router = APIRouter(prefix="/api", tags=["diagnosis"])
 
 
+@router.get(
+    "/models",
+    summary="列出 dialogue 注册表中的可用模型（只读同步）",
+)
+async def list_models() -> Dict[str, Any]:
+    from backend.utils.dialogue_models import list_models as _list_models
+
+    models, default_model = _list_models()
+    return {"models": models, "default_model": default_model}
+
+
 # ---------------------------------------------------------------------------
 # 1) GET /api/diagnosis/cases
 # ---------------------------------------------------------------------------
@@ -362,8 +373,8 @@ async def diagnosis_generate_plan(
     - ``summaries_json`` **被忽略**：前端摘要仅用于左侧展示；后端从
       case_dir 直接跑完整 workflow 保证产出质量最优（Vision Specialist
       要看到 DICOM/ECG 原文件）。
-    - ``model / rag_corpus / max_tokens`` 保留兼容前端 form，实际由
-      后端 workflow 内部统一决策，不再由前端指定。
+    - ``model``：dialogue 注册表内部模型 id；空则用 dialogue 默认模型。
+    - ``rag_corpus / max_tokens`` 保留兼容前端 form，实际由后端 workflow 内部统一决策。
     """
 
     trace_id = request.headers.get("x-request-id")
@@ -374,6 +385,7 @@ async def diagnosis_generate_plan(
         case_id=case_id,
         chief_complaint=chief_complaint,
         trace_id=trace_id,
+        model=model,
     )
     return DiagnosisGeneratePlanResponse(**resp)
 
@@ -400,6 +412,7 @@ async def diagnosis_generate_plan_stream(
     request: Request,
     case_id: str = Form(""),
     chief_complaint: str = Form(""),
+    model: str = Form(""),
 ) -> EventSourceResponse:
     """SSE 版 generate-plan。
 
@@ -435,6 +448,7 @@ async def diagnosis_generate_plan_stream(
                     case_id=case_id,
                     chief_complaint=chief_complaint,
                     trace_id=trace_id,
+                    model=model,
                 )
             finally:
                 bus.close()

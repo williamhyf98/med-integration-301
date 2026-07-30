@@ -28,7 +28,7 @@ done
 tmux send-keys -t "$SESSION:mas-backend" C-c 2>/dev/null || true
 sleep 1
 tmux send-keys -t "$SESSION:mas-backend" \
-  "cd \"$ROOT\" && bash start-backend.sh" C-m
+  "export REPO_ROOT=\"${REPO_ROOT:-$(cd \"$ROOT/../..\" && pwd)}\" && cd \"$ROOT\" && bash start-backend.sh" C-m
 
 tmux send-keys -t "$SESSION:mas-frontend" C-c 2>/dev/null || true
 sleep 1

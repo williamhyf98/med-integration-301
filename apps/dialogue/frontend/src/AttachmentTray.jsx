@@ -1,26 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Dropdown, Modal, Progress, Spin, Tooltip, message } from 'antd';
+import { Button, Dropdown, Modal, Progress, Spin, Tooltip } from 'antd';
 import {
   CompassOutlined,
   DeleteOutlined,
   EyeOutlined,
   FileAddOutlined,
   FolderOpenOutlined,
+  LeftOutlined,
   LoadingOutlined,
   PaperClipOutlined,
   PictureOutlined,
   PlusOutlined,
+  RightOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import axios from 'axios';
 import {
   ATTACHMENT_ACCEPT,
-  fileExtension,
   safeFilename,
-  sanitizeWarning,
   uploadAttachmentFiles,
   warningList,
 } from './attachmentUpload.js';
+import {
+  previewKind,
+  typeLabel,
+  useAttachmentPreview,
+} from './attachmentPreview.js';
 
 const STATUS_META = {
   uploading: { text: '上传中', color: '#1677ff', background: '#e6f4ff' },
@@ -29,66 +34,6 @@ const STATUS_META = {
   degraded: { text: 'degraded', color: '#ad6800', background: '#fffbe6' },
   failed: { text: 'failed', color: '#cf1322', background: '#fff1f0' },
 };
-
-const TEXT_EXTENSIONS = new Set(['cda', 'xml', 'xml1', 'json', 'txt', 'md']);
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'bmp']);
-const DICOM_EXTENSIONS = new Set(['dcm', 'dicom']);
-const ECG_EXTENSIONS = new Set(['ecg', 'wfdb', 'hea', 'dat', 'atr', 'qrs', 'edf', 'scp']);
-
-function typeLabel(artifact = {}) {
-  const filename = artifact.filename || artifact.name;
-  const ext = fileExtension(filename);
-  const combined = `${artifact.kind || ''} ${artifact.subtype || ''} ${ext}`.toLowerCase();
-
-  if (combined.includes('dicom') || DICOM_EXTENSIONS.has(ext)) return 'DICOM';
-  if (combined.includes('wfdb') || combined.includes('ecg') || ECG_EXTENSIONS.has(ext)) return 'ECG/WFDB';
-  if (combined.includes('cda')) return 'CDA/XML';
-  if (combined.includes('json') || ext === 'json') return 'JSON';
-  if (combined.includes('markdown') || ext === 'md') return 'Markdown';
-  if (combined.includes('xml') || ext === 'xml' || ext === 'xml1') return 'XML';
-  if (combined.includes('pdf') || ext === 'pdf') return 'PDF';
-  if (combined.includes('image') || IMAGE_EXTENSIONS.has(ext)) return '图像';
-  if (combined.includes('text') || ext === 'txt') return '文本';
-  return artifact.subtype || artifact.kind || (ext ? ext.toUpperCase() : '文件');
-}
-
-function previewKind(artifact = {}) {
-  const declaredKind = String(artifact.preview_kind || '').toLowerCase();
-  if (declaredKind === 'image' || declaredKind === 'text') return declaredKind;
-
-  const metadataKind = String(
-    artifact.metadata?.preview_type || artifact.metadata?.preview_kind || '',
-  ).toLowerCase();
-  if (metadataKind === 'image' || metadataKind === 'text') return metadataKind;
-
-  const ext = fileExtension(artifact.filename || artifact.name);
-  const combined = `${artifact.kind || ''} ${artifact.subtype || ''}`.toLowerCase();
-  if (artifact.preview_url) {
-    if (
-      combined.includes('dicom')
-      || combined.includes('image')
-      || combined.includes('pdf_scanned')
-      || IMAGE_EXTENSIONS.has(ext)
-      || DICOM_EXTENSIONS.has(ext)
-    ) return 'image';
-    return 'text';
-  }
-  if (combined.includes('dicom') || DICOM_EXTENSIONS.has(ext)) return null;
-  if (combined.includes('wfdb') || combined.includes('ecg') || ECG_EXTENSIONS.has(ext)) return null;
-  if (combined.includes('pdf') || ext === 'pdf') return null;
-  if (combined.includes('image') || IMAGE_EXTENSIONS.has(ext)) return 'image';
-  if (
-    combined.includes('text')
-    || combined.includes('cda')
-    || combined.includes('xml')
-    || combined.includes('json')
-    || combined.includes('markdown')
-    || TEXT_EXTENSIONS.has(ext)
-  ) {
-    return 'text';
-  }
-  return null;
-}
 
 function artifactStatus(artifact = {}) {
   const raw = String(artifact.status || '').toLowerCase();
@@ -137,119 +82,33 @@ function StatusBadge({ status }) {
   );
 }
 
-function useAttachmentPreview(apiBase) {
-  const [preview, setPreview] = useState({
-    open: false,
-    loading: false,
-    title: '',
-    kind: null,
-    text: '',
-    imageUrl: '',
-    error: '',
-  });
-  const objectUrlRef = useRef('');
-  const requestRef = useRef(0);
+export function PreviewModal({
+  preview,
+  onClose,
+  onPrevFrame,
+  onNextFrame,
+}) {
+  const frameCount = Math.max(1, Number(preview.frameCount) || 1);
+  const frameIndex = Math.max(0, Number(preview.frameIndex) || 0);
+  const canNavigate = preview.kind === 'image' && frameCount > 1;
+  const canPrev = canNavigate && frameIndex > 0 && !preview.loading;
+  const canNext = canNavigate && frameIndex < frameCount - 1 && !preview.loading;
 
-  useEffect(() => () => {
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
-  }, []);
-
-  const clearObjectUrl = () => {
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = '';
-    }
-  };
-
-  const closePreview = () => {
-    requestRef.current += 1;
-    clearObjectUrl();
-    setPreview((current) => ({ ...current, open: false }));
-  };
-
-  const openPreview = async (batchId, artifact) => {
-    const kind = previewKind(artifact);
-    const filename = safeFilename(artifact?.filename || artifact?.name);
-    if (!kind) {
-      message.warning(`${typeLabel(artifact)} 暂无浏览器预览，请查看解析状态与警告`);
-      return;
-    }
-    if (!batchId || !artifact?.artifact_id || String(artifact.artifact_id).startsWith('local-')) {
-      message.warning('附件仍在解析，或历史记录未提供可预览标识');
-      return;
-    }
-
-    clearObjectUrl();
-    const requestId = requestRef.current + 1;
-    requestRef.current = requestId;
-    setPreview({
-      open: true,
-      loading: true,
-      title: filename,
-      kind,
-      text: '',
-      imageUrl: '',
-      error: '',
-    });
-
-    try {
-      const url = `${apiBase}/attachments/${encodeURIComponent(batchId)}/preview/${encodeURIComponent(artifact.artifact_id)}`;
-      const response = await fetch(url, {
-        headers: {
-          Accept: kind === 'image' ? 'image/*' : 'text/plain, application/json',
-        },
-      });
-      if (!response.ok) {
-        const detail = await response.text();
-        throw new Error(detail || `HTTP ${response.status}`);
+  useEffect(() => {
+    if (!preview.open || !canNavigate) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'ArrowLeft' && canPrev) {
+        event.preventDefault();
+        onPrevFrame?.();
+      } else if (event.key === 'ArrowRight' && canNext) {
+        event.preventDefault();
+        onNextFrame?.();
       }
-      if (requestRef.current !== requestId) return;
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [preview.open, canNavigate, canPrev, canNext, onPrevFrame, onNextFrame]);
 
-      const contentType = String(response.headers.get('content-type') || '').toLowerCase();
-      if (contentType.startsWith('image/') || (kind === 'image' && !contentType.includes('json'))) {
-        const blob = await response.blob();
-        if (requestRef.current !== requestId) return;
-        const imageUrl = URL.createObjectURL(blob);
-        objectUrlRef.current = imageUrl;
-        setPreview((current) => ({
-          ...current,
-          loading: false,
-          kind: 'image',
-          imageUrl,
-        }));
-        return;
-      }
-
-      let text;
-      if (contentType.includes('application/json')) {
-        const payload = await response.json();
-        text = typeof payload === 'string'
-          ? payload
-          : (payload.text ?? payload.content ?? payload.preview ?? JSON.stringify(payload, null, 2));
-      } else {
-        text = await response.text();
-      }
-      if (requestRef.current !== requestId) return;
-      setPreview((current) => ({
-        ...current,
-        loading: false,
-        kind: 'text',
-        text: String(text || ''),
-      }));
-    } catch (error) {
-      if (requestRef.current !== requestId) return;
-      setPreview((current) => ({
-        ...current,
-        loading: false,
-        error: sanitizeWarning(error?.message || '预览加载失败'),
-      }));
-    }
-  };
-
-  return { preview, openPreview, closePreview };
-}
-
-function PreviewModal({ preview, onClose }) {
   return (
     <Modal
       open={preview.open}
@@ -264,51 +123,98 @@ function PreviewModal({ preview, onClose }) {
           maxHeight: '70vh',
           overflow: 'auto',
           display: 'flex',
-          alignItems: preview.loading ? 'center' : 'stretch',
-          justifyContent: preview.loading ? 'center' : 'stretch',
+          flexDirection: 'column',
+          gap: 12,
         }}
       >
-        {preview.loading && <Spin tip="正在读取安全预览…" />}
-        {!preview.loading && preview.error && (
+        {canNavigate && (
           <div
             style={{
-              width: '100%',
-              padding: 16,
-              borderRadius: 8,
-              color: '#cf1322',
-              background: '#fff1f0',
-              whiteSpace: 'pre-wrap',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 12,
+              flexShrink: 0,
             }}
           >
-            {preview.error}
+            <Button
+              type="default"
+              icon={<LeftOutlined />}
+              disabled={!canPrev}
+              onClick={() => onPrevFrame?.()}
+              aria-label="上一帧"
+            />
+            <span
+              style={{
+                minWidth: 72,
+                textAlign: 'center',
+                fontVariantNumeric: 'tabular-nums',
+                color: 'var(--t07, #262626)',
+                fontWeight: 600,
+              }}
+            >
+              {frameIndex + 1} / {frameCount}
+            </span>
+            <Button
+              type="default"
+              icon={<RightOutlined />}
+              disabled={!canNext}
+              onClick={() => onNextFrame?.()}
+              aria-label="下一帧"
+            />
           </div>
         )}
-        {!preview.loading && !preview.error && preview.kind === 'image' && preview.imageUrl && (
-          <img
-            src={preview.imageUrl}
-            alt={preview.title}
-            style={{ display: 'block', maxWidth: '100%', maxHeight: '66vh', margin: '0 auto', objectFit: 'contain' }}
-          />
-        )}
-        {!preview.loading && !preview.error && preview.kind === 'text' && (
-          <pre
-            style={{
-              width: '100%',
-              margin: 0,
-              padding: 16,
-              borderRadius: 8,
-              background: 'var(--t11, #f5f5f5)',
-              color: 'var(--t07, #262626)',
-              whiteSpace: 'pre-wrap',
-              overflowWrap: 'anywhere',
-              fontFamily: 'Menlo, Monaco, Consolas, monospace',
-              fontSize: 13,
-              lineHeight: 1.65,
-            }}
-          >
-            {preview.text || '预览内容为空'}
-          </pre>
-        )}
+        <div
+          style={{
+            minHeight: 160,
+            flex: 1,
+            display: 'flex',
+            alignItems: preview.loading ? 'center' : 'stretch',
+            justifyContent: preview.loading ? 'center' : 'stretch',
+          }}
+        >
+          {preview.loading && <Spin tip="正在读取安全预览…" />}
+          {!preview.loading && preview.error && (
+            <div
+              style={{
+                width: '100%',
+                padding: 16,
+                borderRadius: 8,
+                color: '#cf1322',
+                background: '#fff1f0',
+                whiteSpace: 'pre-wrap',
+              }}
+            >
+              {preview.error}
+            </div>
+          )}
+          {!preview.loading && !preview.error && preview.kind === 'image' && preview.imageUrl && (
+            <img
+              src={preview.imageUrl}
+              alt={preview.title}
+              style={{ display: 'block', maxWidth: '100%', maxHeight: '66vh', margin: '0 auto', objectFit: 'contain' }}
+            />
+          )}
+          {!preview.loading && !preview.error && preview.kind === 'text' && (
+            <pre
+              style={{
+                width: '100%',
+                margin: 0,
+                padding: 16,
+                borderRadius: 8,
+                background: 'var(--t11, #f5f5f5)',
+                color: 'var(--t07, #262626)',
+                whiteSpace: 'pre-wrap',
+                overflowWrap: 'anywhere',
+                fontFamily: 'Menlo, Monaco, Consolas, monospace',
+                fontSize: 13,
+                lineHeight: 1.65,
+              }}
+            >
+              {preview.text || '预览内容为空'}
+            </pre>
+          )}
+        </div>
       </div>
     </Modal>
   );
@@ -544,7 +450,13 @@ export default function AttachmentTray({
   batches = [],
   onBatchesChange,
 }) {
-  const { preview, openPreview, closePreview } = useAttachmentPreview(apiBase);
+  const {
+    preview,
+    openPreview,
+    closePreview,
+    showPrevFrame,
+    showNextFrame,
+  } = useAttachmentPreview(apiBase);
 
   const removeBatch = (target) => {
     const targetId = target.client_id || target.batch_id;
@@ -722,7 +634,12 @@ export default function AttachmentTray({
         </div>
       )}
 
-      <PreviewModal preview={preview} onClose={closePreview} />
+      <PreviewModal
+        preview={preview}
+        onClose={closePreview}
+        onPrevFrame={showPrevFrame}
+        onNextFrame={showNextFrame}
+      />
     </>
   );
 }
@@ -772,7 +689,7 @@ function normalizeMessageBatches(rawValue) {
 }
 
 function batchNeedsManifestDetails(batch) {
-  if (!batch?.batch_id) return false;
+  if (!batch?.batch_id || batch.cache_deleted) return false;
   const artifacts = Array.isArray(batch.artifacts) ? batch.artifacts : [];
   if (artifacts.length === 0) return true;
   return artifacts.some((artifact) => (
@@ -785,7 +702,13 @@ function batchNeedsManifestDetails(batch) {
 }
 
 export function MessageAttachmentSummary({ attachments, apiBase }) {
-  const { preview, openPreview, closePreview } = useAttachmentPreview(apiBase);
+  const {
+    preview,
+    openPreview,
+    closePreview,
+    showPrevFrame,
+    showNextFrame,
+  } = useAttachmentPreview(apiBase);
   const normalizedBatches = useMemo(
     () => normalizeMessageBatches(attachments),
     [attachments],
@@ -837,6 +760,10 @@ export function MessageAttachmentSummary({ attachments, apiBase }) {
   const batches = normalizedBatches.map((batch) => (
     resolvedDetails[`${apiBase}:${batch.batch_id}`] || batch
   ));
+  const missingCount = normalizedBatches.filter((batch) => (
+    batch.cache_deleted
+    || resolvedDetails[`${apiBase}:${batch.batch_id}`] === false
+  )).length;
   const hydrating = normalizedBatches.some((batch) => (
     batchNeedsManifestDetails(batch)
     && resolvedDetails[`${apiBase}:${batch.batch_id}`] === undefined
@@ -862,8 +789,24 @@ export function MessageAttachmentSummary({ attachments, apiBase }) {
         <div style={{ color: 'var(--brand-ink)', fontSize: 11, fontWeight: 700, marginBottom: files.length ? 6 : 0 }}>
           多源资料 · {batches.length} 批{files.length ? ` · ${files.length} 个文件` : ''}
         </div>
-        {files.length > 0 ? (
+        {files.length > 0 || missingCount > 0 ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            {missingCount > 0 && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  padding: '4px 7px',
+                  border: '1px solid var(--t08)',
+                  borderRadius: 7,
+                  color: 'var(--t04)',
+                  background: 'var(--t11)',
+                  fontSize: 11,
+                }}
+              >
+                附件不存在
+              </span>
+            )}
             {files.map(({ batch, artifact }, index) => {
               const warnings = warningList(artifact.warnings);
               const status = artifactStatus(artifact);
@@ -914,7 +857,12 @@ export function MessageAttachmentSummary({ attachments, apiBase }) {
           </span>
         )}
       </div>
-      <PreviewModal preview={preview} onClose={closePreview} />
+      <PreviewModal
+        preview={preview}
+        onClose={closePreview}
+        onPrevFrame={showPrevFrame}
+        onNextFrame={showNextFrame}
+      />
     </>
   );
 }

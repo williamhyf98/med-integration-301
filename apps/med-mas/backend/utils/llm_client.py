@@ -31,6 +31,7 @@ backend.utils.llm_client
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import random
 import re
@@ -1178,33 +1179,91 @@ def _describe_parsed(parsed: Any) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# 进程级单例
+# 进程级单例 + 请求级覆盖（trauma/mas 与 dialogue 模型选择同步）
 # ---------------------------------------------------------------------------
 _client_singleton: Optional[LLMClient] = None
 _singleton_lock = asyncio.Lock()
+_request_client: contextvars.ContextVar[Optional[LLMClient]] = contextvars.ContextVar(
+    "med_mas_request_llm_client",
+    default=None,
+)
+
+
+def build_llm_client_for_model(model_name: Optional[str] = None) -> LLMClient:
+    """Construct an LLMClient routed to a dialogue-registered model."""
+
+    from backend.utils.dialogue_models import effective_api_key, resolve_model
+
+    record = resolve_model(model_name)
+    instruct = record.get("recommended_params_instruct") or {}
+    base = get_settings().llm
+    override = LLMSettings(
+        base_url=record["api_base"],
+        api_key=effective_api_key(record) or base.api_key,
+        model_name=record["model_id"],
+        temperature=float(instruct.get("temperature", base.temperature)),
+        timeout_seconds=base.timeout_seconds,
+        stream_read_timeout_seconds=base.stream_read_timeout_seconds,
+        top_p=float(instruct.get("top_p", base.top_p)),
+        max_tokens=int(record.get("recommended_max_tokens") or base.max_tokens),
+        enable_response_format_json=base.enable_response_format_json,
+        max_concurrent_requests=base.max_concurrent_requests,
+    )
+    return LLMClient(llm_settings=override)
+
+
+@asynccontextmanager
+async def use_llm_model(model_name: Optional[str] = None):
+    """Bind a per-request LLMClient so agents honor the UI model selection."""
+
+    client = build_llm_client_for_model(model_name)
+    token = _request_client.set(client)
+    try:
+        yield client
+    finally:
+        _request_client.reset(token)
+        try:
+            await client.aclose()
+        except Exception:  # noqa: BLE001
+            logger.exception("failed to close request-scoped LLMClient")
 
 
 async def get_llm_client() -> LLMClient:
-    """惰性构造进程级 LLMClient。
+    """惰性构造进程级 LLMClient；若当前请求绑定了模型覆盖则优先返回覆盖实例。"""
 
-    在 FastAPI 中通常在 startup 事件里预热一次，之后所有 Agent 复用。
-    """
+    override = _request_client.get()
+    if override is not None:
+        return override
 
     global _client_singleton
     if _client_singleton is not None:
         return _client_singleton
     async with _singleton_lock:
         if _client_singleton is None:
-            _client_singleton = LLMClient()
+            # Default singleton also follows dialogue registry default model.
+            try:
+                _client_singleton = build_llm_client_for_model(None)
+            except Exception:  # noqa: BLE001
+                logger.exception(
+                    "dialogue registry unavailable; falling back to LLM_* env settings"
+                )
+                _client_singleton = LLMClient()
     return _client_singleton
 
 
 def get_llm_client_sync() -> LLMClient:
     """同步构造入口，供无事件循环的模块（例如 CLI 脚本）使用。"""
 
+    override = _request_client.get()
+    if override is not None:
+        return override
+
     global _client_singleton
     if _client_singleton is None:
-        _client_singleton = LLMClient()
+        try:
+            _client_singleton = build_llm_client_for_model(None)
+        except Exception:  # noqa: BLE001
+            _client_singleton = LLMClient()
     return _client_singleton
 
 
@@ -1219,6 +1278,8 @@ __all__ = [
     "FALLBACK_JSON_CLEANED",
     "FALLBACK_REGEX",
     "FALLBACK_MARKDOWN",
+    "build_llm_client_for_model",
     "get_llm_client",
     "get_llm_client_sync",
+    "use_llm_model",
 ]

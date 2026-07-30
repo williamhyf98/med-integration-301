@@ -75,6 +75,28 @@
 
 ---
 
+## 2026-07-28 移除历史图像张数限制
+
+**问题背景**：用户希望恢复原先行为——会话历史中的旧图不做张数裁剪，也不再在系统配置中暴露该旋钮。
+
+**代码修改**：
+- 删除 `max_history_images` 配置字段、环境变量、`/runtime-config` 可写项，以及系统配置页「历史轮次最多保留图像数」。
+- 删除 `_limit_ctx_history_images`；`/chat` 再次按会话上下文原样携带历史图像（与早期 med-integration-301 行为一致）。
+- 保留 `max_dicom_frames_per_file` / `max_dicom_model_images` / `max_image_long_side` 不变。
+
+---
+
+## 2026-07-27 运行时增加图像长边与历史图像预算
+
+**问题背景**：多轮 DICOM/图片对话易因历史图像叠加和过高分辨率撑爆上下文；需要可调的长边上限，以及「历史最多带几张图」的硬预算。
+
+**代码修改**：
+- `IngestionConfig` / `PUT|GET /runtime-config` 新增 `max_image_long_side`（默认 1600）与 `max_history_images`（默认 0）。
+- 图像/DICOM 渲染路径按 `max_image_long_side` 缩放；`/chat` 在组消息前按 `max_history_images` 裁剪历史图（0 = 仅本轮）。
+- 系统配置「图像与 DICOM 预算」四参数均附中文说明；修复 `_env_int` 对 `0` 误夹到 1 的问题。
+
+---
+
 ## 2026-07-26 系统配置支持多模型集合；聊天栏恢复配置模型快速选择
 
 **问题背景**：用户希望模型选择保留在聊天输入栏，但只展示在系统配置中配置好的多个模型；同时要求输入提示明确列出实际支持格式。
