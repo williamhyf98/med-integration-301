@@ -19,7 +19,7 @@ function openDialogueApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/dialogue/'
     : `${protocol}//${hostname}:5140/dialogue/`;
@@ -36,14 +36,12 @@ function openWarTraumaApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/med-trauma/'
     : `${protocol}//${hostname}:5141/med-trauma/`;
   window.location.assign(target);
 }
-
-const bgUrl = `${import.meta.env.BASE_URL}war_trauma/background.png`;
 
 const pageStyle = {
   position: 'fixed',
@@ -53,10 +51,6 @@ const pageStyle = {
   display: 'flex',
   flexDirection: 'column',
   backgroundColor: 'var(--t09)',
-  backgroundImage: `var(--page-fx), linear-gradient(var(--page-ov1), var(--page-ov2)), url(${bgUrl})`,
-  backgroundRepeat: 'no-repeat',
-  backgroundSize: 'cover',
-  backgroundPosition: 'center center',
   color: 'var(--t07)',
   fontFamily: "'PingFang SC','Microsoft YaHei','Inter',system-ui,sans-serif",
 };

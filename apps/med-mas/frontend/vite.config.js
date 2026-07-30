@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 //   - Vite base = /med-mas/
 //   - 开发端口 5142（dialogue:5140 / trauma:5141）
 //   - API 对外前缀 /api/med-mas → 代理时 rewrite 成后端 /api
-const BACKEND_TARGET = process.env.VITE_BACKEND_TARGET || 'http://127.0.0.1:8012'
+const BACKEND_TARGET = process.env.VITE_BACKEND_TARGET || 'http://127.0.0.1:8112'
 
 export default defineConfig({
   plugins: [react()],
@@ -16,8 +16,8 @@ export default defineConfig({
     port: 5142,
     allowedHosts: true,
     proxy: {
-      // /api/med-mas/diagnosis/... → http://127.0.0.1:8012/api/diagnosis/...
-      // /api/med-mas/healthz      → http://127.0.0.1:8012/healthz
+      // /api/med-mas/diagnosis/... → http://127.0.0.1:8112/api/diagnosis/...
+      // /api/med-mas/healthz      → http://127.0.0.1:8112/healthz
       '/api/med-mas': {
         target: BACKEND_TARGET,
         changeOrigin: true,

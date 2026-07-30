@@ -72,8 +72,8 @@ function openWarTraumaApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  // :80/:443/:3080（Node 网关回退）走同域路径；:5140 直连对话前端时必须跨到 :5141
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  // :80/:443/:4080（Node 网关回退）走同域路径；:5140 直连对话前端时必须跨到 :5141
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/med-trauma/'
     : `${protocol}//${hostname}:5141/med-trauma/`;
@@ -91,7 +91,7 @@ function openMedMasApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/med-mas/'
     : `${protocol}//${hostname}:5142/med-mas/`;

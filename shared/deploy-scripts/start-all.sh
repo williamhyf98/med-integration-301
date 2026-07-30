@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 一键启动 med-integration-301 全栈：
-#   dialogue (:5140/:8010) + med-trauma (:5141/:8011) + med-mas (:5142/:8012) + gateway (:80 或 :3080)
+#   dialogue (:5140/:8110) + med-trauma (:5141/:8111) + med-mas (:5142/:8112) + gateway (:80 或 :4080)
 #
 # 用法：
 #   bash start-all.sh
-#   GATEWAY_PORT=3080 bash start-all.sh    # 指定网关端口
+#   GATEWAY_PORT=4080 bash start-all.sh    # 指定网关端口
 #   SKIP_GATEWAY=1 bash start-all.sh       # 只起子系统，不起网关
 set -euo pipefail
 
@@ -47,11 +47,11 @@ START_MED_TRAUMA=1 START_MED_MAS=1 bash "$SCRIPT_DIR/start.sh"
 echo ""
 echo "等待端口就绪…"
 ok=0
-wait_port 8010 "dialogue-be" 45 && ok=$((ok + 1)) || true
+wait_port 8110 "dialogue-be" 45 && ok=$((ok + 1)) || true
 wait_port 5140 "dialogue-fe" 45 && ok=$((ok + 1)) || true
-wait_port 8011 "trauma-be" 45 && ok=$((ok + 1)) || true
+wait_port 8111 "trauma-be" 45 && ok=$((ok + 1)) || true
 wait_port 5141 "trauma-fe" 45 && ok=$((ok + 1)) || true
-wait_port 8012 "med-mas-be" 45 && ok=$((ok + 1)) || true
+wait_port 8112 "med-mas-be" 45 && ok=$((ok + 1)) || true
 wait_port 5142 "med-mas-fe" 45 && ok=$((ok + 1)) || true
 echo "  子系统就绪 ${ok}/6"
 
@@ -68,23 +68,23 @@ else
     echo "  ✗ 未找到 node，无法起网关。子系统已启动。"
     echo "    安装 Node 后可单独：bash ${REPO_ROOT}/start-gateway.sh"
   else
-    # 默认端口：显式 GATEWAY_PORT > 已在跑的网关 > 非 root 用 3080 > root 用 80
+    # 默认端口：显式 GATEWAY_PORT > 已在跑的网关 > 非 root 用 4080 > root 用 80
     if [[ -n "${GATEWAY_PORT:-}" ]]; then
       PORT="$GATEWAY_PORT"
     elif pgrep -f "$REPO_ROOT/shared/gateway/server.mjs" >/dev/null 2>&1; then
-      if ss -ltn 2>/dev/null | grep -qE ':3080[[:space:]]'; then
-        PORT=3080
+      if ss -ltn 2>/dev/null | grep -qE ':4080[[:space:]]'; then
+        PORT=4080
       elif ss -ltn 2>/dev/null | grep -qE ':80[[:space:]]'; then
         PORT=80
       else
-        PORT=3080
+        PORT=4080
       fi
       echo "  检测到已有网关进程，复用 :${PORT}"
     elif [[ "$(id -u)" -eq 0 ]]; then
       PORT=80
     else
-      PORT=3080
-      echo "  非 root，默认 GATEWAY_PORT=3080（需要 :80 请: sudo GATEWAY_PORT=80 bash start-all.sh）"
+      PORT=4080
+      echo "  非 root，默认 GATEWAY_PORT=4080（需要 :80 请: sudo GATEWAY_PORT=80 bash start-all.sh）"
     fi
 
     # 已在目标端口监听则复用
@@ -114,14 +114,14 @@ else
         && ss -ltn 2>/dev/null | grep -qE ":${PORT}[[:space:]]"; then
         echo "  ✓ 网关已启动 :${PORT}  (pid $(cat "$GATEWAY_PID_FILE"), log $GATEWAY_LOG)"
       else
-        # :80 失败时自动再试 3080
+        # :80 失败时自动再试 4080
         if [[ "$PORT" = "80" ]]; then
-          echo "  :80 启动失败，自动回落 :3080…"
+          echo "  :80 启动失败，自动回落 :4080…"
           tail -5 "$GATEWAY_LOG" 2>/dev/null || true
-          PORT=3080
+          PORT=4080
           export GATEWAY_PORT="$PORT"
-          if ss -ltn 2>/dev/null | grep -qE ':3080[[:space:]]'; then
-            echo "  ✓ :3080 已有监听，复用"
+          if ss -ltn 2>/dev/null | grep -qE ':4080[[:space:]]'; then
+            echo "  ✓ :4080 已有监听，复用"
             gpid="$(pgrep -f "$REPO_ROOT/shared/gateway/server.mjs" | head -1 || true)"
             [[ -n "${gpid:-}" ]] && echo "$gpid" >"$GATEWAY_PID_FILE"
           else
@@ -129,8 +129,8 @@ else
             echo $! >"$GATEWAY_PID_FILE"
             sleep 1
             if kill -0 "$(cat "$GATEWAY_PID_FILE")" 2>/dev/null \
-              && ss -ltn 2>/dev/null | grep -qE ':3080[[:space:]]'; then
-              echo "  ✓ 网关已启动 :3080  (pid $(cat "$GATEWAY_PID_FILE"))"
+              && ss -ltn 2>/dev/null | grep -qE ':4080[[:space:]]'; then
+              echo "  ✓ 网关已启动 :4080  (pid $(cat "$GATEWAY_PID_FILE"))"
             else
               echo "  ✗ 网关启动失败，见 $GATEWAY_LOG"
               cat "$GATEWAY_LOG" 2>/dev/null || true
@@ -147,10 +147,10 @@ else
   fi
 fi
 
-# 摘要用实际监听端口（优先 3080 / 80 上的网关）
-GW_PORT="${GATEWAY_PORT:-3080}"
-if ss -ltn 2>/dev/null | grep -qE ':3080[[:space:]]'; then
-  GW_PORT=3080
+# 摘要用实际监听端口（优先 4080 / 80 上的网关）
+GW_PORT="${GATEWAY_PORT:-4080}"
+if ss -ltn 2>/dev/null | grep -qE ':4080[[:space:]]'; then
+  GW_PORT=4080
 elif ss -ltn 2>/dev/null | grep -qE ':80[[:space:]]' \
   && pgrep -f "$REPO_ROOT/shared/gateway/server.mjs" >/dev/null 2>&1; then
   GW_PORT=80
@@ -167,9 +167,9 @@ echo "  http://${HOST_HINT}:${GW_PORT}/med-trauma/"
 echo "  http://${HOST_HINT}:${GW_PORT}/med-mas/"
 echo ""
 echo "直连端口："
-echo "  dialogue  FE :5140  BE :8010"
-echo "  trauma    FE :5141  BE :8011"
-echo "  med-mas   FE :5142  BE :8012"
+echo "  dialogue  FE :5140  BE :8110"
+echo "  trauma    FE :5141  BE :8111"
+echo "  med-mas   FE :5142  BE :8112"
 echo "  gateway       :${GW_PORT}"
 echo ""
 echo "停止全栈： bash ${REPO_ROOT}/stop-all.sh"

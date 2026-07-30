@@ -318,10 +318,12 @@ const SCENE_ICONS = {
 // 演示 Mock：按 DEMO_CASES 动态回放（见 warTraumaMockData.js）
 
 export const THEME_OPTIONS = [
-  { id: 'clinical', label: '清透', short: '◐' },
+  { id: 'military', label: '军绿', short: '◐' },
   { id: 'dark', label: '指挥台', short: '◑' },
-  { id: 'warm', label: '暖诊', short: '◒' },
 ];
+
+export const DEFAULT_THEME = 'military';
+export const THEME_STORAGE_KEY = 'wt-theme:v1';
 
 export {
   API_BASE,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start med-trauma frontend (:5141) + backend (:8011) in tmux session med-trauma.
+# Start med-trauma frontend (:5141) + backend (:8111) in tmux session med-trauma.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -9,7 +9,7 @@ export PATH="/home/huojianfan/miniconda3/bin:${PATH:-}"
 source "$SCRIPT_DIR/load-model-env.sh"
 
 SESSION="${MED_TRAUMA_SESSION:-med-trauma}"
-BACKEND_PORT="${MED_TRAUMA_API_PORT:-8011}"
+BACKEND_PORT="${MED_TRAUMA_API_PORT:-8111}"
 FRONTEND_PORT="${MED_TRAUMA_FRONTEND_PORT:-5141}"
 
 if [[ ! -d "$REPO_ROOT/apps/med-trauma/backend" || ! -d "$REPO_ROOT/apps/med-trauma/frontend" ]]; then

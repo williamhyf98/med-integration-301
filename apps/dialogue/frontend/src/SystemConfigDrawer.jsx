@@ -153,7 +153,7 @@ function SystemConfigDrawer({
       ? antdTheme.darkAlgorithm
       : antdTheme.defaultAlgorithm,
     token: {
-      colorPrimary: themeMode === 'warm' ? '#d9634a' : (themeMode === 'dark' ? '#4db0ff' : '#2f7bff'),
+      colorPrimary: themeMode === 'dark' ? '#4db0ff' : '#496b52',
       borderRadius: 10,
     },
   }), [themeMode]);

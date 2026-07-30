@@ -39,8 +39,8 @@ export VLLM_G9V_BASE_URL="${DIALOGUE_MODEL_API_BASE:-${VLLM_G9V_BASE_URL:-}}"
 export VLLM_G9V_MODEL="${DIALOGUE_MODEL_ID:-${VLLM_G9V_MODEL:-}}"
 export VLLM_G9V_API_KEY="${VLLM_API_KEY:-${VLLM_G9V_API_KEY:-EMPTY}}"
 
-PORT=$(grep -E '^API_PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r' || echo 8011)
-PORT=${PORT:-8011}
+PORT=$(grep -E '^API_PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r' || echo 8111)
+PORT=${PORT:-8111}
 echo "启动战创伤后端 API → http://127.0.0.1:${PORT}/docs"
 echo "  Builtin model fallback: ${VLLM_G9V_MODEL:-?} @ ${VLLM_G9V_BASE_URL:-?}"
 exec "$PYTHON" -m uvicorn main:app --host 0.0.0.0 --port "${PORT}" --reload

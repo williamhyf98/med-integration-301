@@ -15,7 +15,7 @@ SESSION="med-display-backend"
 PYTHON_BIN="${PYTHON_BIN:-/root/miniconda3/envs/Med_display/bin/python3}"
 ENV_BIN_DIR="$(dirname "$PYTHON_BIN")"
 
-SERVE_PORT="${SERVE_PORT:-8010}"
+SERVE_PORT="${SERVE_PORT:-8110}"
 FRONTEND_PORT="${FRONTEND_PORT:-5140}"
 VLLM_PORT="${VLLM_PORT:-8100}"
 VLLM_GPUS="${VLLM_GPUS:-6,7}"

@@ -24,7 +24,7 @@
 
 - 默认远程 122B：`DEMO_SKIP_MODEL_STARTUP=1`
 - 不要直接覆盖 `apps/dialogue/backend/chat_history.db`
-- 战创伤演示在 `apps/med-trauma`（旁路 :5141/:8011，URL base `/med-trauma/`）；侧栏跳转，不合并进 dialogue React
-- 多源输入在 `apps/med-mas`（旁路 :5142/:8012，URL base `/med-mas/`，API `/api/med-mas`）；侧栏「多源输入」跳转；顶栏「返回对话助手」
+- 战创伤演示在 `apps/med-trauma`（旁路 :5141/:8111，URL base `/med-trauma/`）；侧栏跳转，不合并进 dialogue React
+- 多源输入在 `apps/med-mas`（旁路 :5142/:8112，URL base `/med-mas/`，API `/api/med-mas`）；侧栏「多源输入」跳转；顶栏「返回对话助手」
 - `zcs` 目前仅为占位目录；Docker compose 中 med-mas 仅预留 upstream
 - 进度文档在 `apps/dialogue/docs/`（todo / changelog / 实验记录）

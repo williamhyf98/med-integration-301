@@ -19,7 +19,7 @@ function openDialogueApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/dialogue/'
     : `${protocol}//${hostname}:5140/dialogue/`;

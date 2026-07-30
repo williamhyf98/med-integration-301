@@ -8,11 +8,6 @@ const S = {
   page: {
     position: 'fixed', inset: 0, zIndex: 1000, overflowX: 'hidden', overflowY: 'auto',
     backgroundColor: 'var(--t09)',
-    backgroundImage: 'var(--page-fx), linear-gradient(var(--page-ov1), var(--page-ov2)), url(/war_trauma/background.png)',
-    backgroundRepeat: 'no-repeat',
-    backgroundSize: 'cover',
-    backgroundPosition: 'center center',
-    backgroundAttachment: 'scroll',
     color: INK, fontFamily: "'PingFang SC','Microsoft YaHei','Inter',system-ui,sans-serif",
   },
   appShell: { display: 'flex', alignItems: 'stretch', minHeight: '100%' },
@@ -566,9 +561,6 @@ const S = {
   viewToggle: { display: 'inline-flex', gap: 2, padding: 3, border: `1px solid ${LINE}`, borderRadius: 11, marginRight: 4, background: 'var(--t-card)' },
   viewBtn: { padding: '6px 13px', fontSize: 12.5, cursor: 'pointer', border: 'none', borderRadius: 8, background: 'transparent', color: 'var(--t22)', fontWeight: 500, transition: 'all .2s ease' },
   viewBtnActive: { background: 'linear-gradient(135deg,var(--accent),var(--brand-2))', color: 'var(--on-accent)', fontWeight: 600, boxShadow: '0 3px 12px rgba(47,123,255,0.32)' },
-  themeToggle: { display: 'inline-flex', gap: 2, padding: 3, border: `1px solid ${LINE}`, borderRadius: 11, marginRight: 4, background: 'var(--t-card)' },
-  themeBtn: { padding: '6px 12px', fontSize: 12.5, cursor: 'pointer', border: 'none', borderRadius: 8, background: 'transparent', color: 'var(--t22)', fontWeight: 500, transition: 'all .2s ease' },
-  themeBtnActive: { background: 'linear-gradient(135deg,var(--accent-teal),var(--accent))', color: 'var(--on-accent)', fontWeight: 600, boxShadow: '0 3px 12px rgba(14,158,158,0.32)' },
 
   // 双模型对比
   cmpWrap: { flex: '1 1 auto', minHeight: 0, overflow: 'visible' },
