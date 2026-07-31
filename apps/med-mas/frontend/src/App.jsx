@@ -111,7 +111,7 @@ export default function App() {
           onOpenTrauma={openWarTraumaApp}
           railStatus={railStatus}
         />
-        <div style={mainColumnStyle}>
+        <div className="wt-app-main" style={mainColumnStyle}>
           <DiagnosisWorkspace
             models={models}
             defaultModel={defaultModel}

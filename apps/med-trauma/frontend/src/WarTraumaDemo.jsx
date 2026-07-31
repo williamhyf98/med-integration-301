@@ -1909,6 +1909,7 @@ export default function WarTraumaDemo({ onExit }) {
         )}
 
         <aside
+          className="wt-app-sidebar"
           style={{
             ...S.sidebar,
             ...(sidebarOpen ? S.sidebarOpen : S.sidebarCollapsed),
@@ -2020,7 +2021,7 @@ export default function WarTraumaDemo({ onExit }) {
           </div>
         </aside>
 
-        <div style={S.mainColumn}>
+        <div className="wt-app-main" style={S.mainColumn}>
       {isMobile && (
         <button
           type="button"

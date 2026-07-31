@@ -1,10 +1,11 @@
 import React from 'react';
 
 /**
- * 「九格·医学」横版字标：按指挥台 / 军绿主题重着色。
+ * 「九格·医学」横版字标：按当前界面主题重着色。
  */
 const THEME_FILL = {
   dark: 'linear-gradient(118deg, #5eead4 0%, #2dd4bf 38%, #4db0ff 100%)',
+  field: 'linear-gradient(118deg, #dce8d3 0%, #9eb67a 48%, #6f8950 100%)',
   military: 'linear-gradient(118deg, #45512e 0%, #59663b 48%, #87965a 100%)',
 };
 

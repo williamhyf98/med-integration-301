@@ -224,6 +224,7 @@ export default function AppChromeSidebar({
       )}
 
       <aside
+        className="wt-app-sidebar"
         style={{
           ...S.sidebar,
           ...(sidebarOpen ? S.sidebarOpen : S.sidebarCollapsed),
