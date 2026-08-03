@@ -18,6 +18,15 @@ for pair in "gateway:$GATEWAY_PORT" "dialogue:$DIALOGUE_PORT" "trauma:$TRAUMA_PO
   fi
 done
 
+if [[ ! -f "$WAR_TRAUMA_RAG_DIR/output/corpus/war_trauma_books_chunks.jsonl" ]]; then
+  echo "缺少 RAG corpus：$WAR_TRAUMA_RAG_DIR/output/corpus/war_trauma_books_chunks.jsonl" >&2
+  exit 1
+fi
+if [[ ! -f "$WAR_TRAUMA_RAG_DIR/embedding/war_trauma_books_embedding.npy" ]]; then
+  echo "缺少 RAG embedding：$WAR_TRAUMA_RAG_DIR/embedding/war_trauma_books_embedding.npy" >&2
+  exit 1
+fi
+
 echo "检查 27B vLLM：$LLM_API_BASE/models"
 if [[ "${SKIP_LLM_CHECK:-0}" == "1" ]]; then
   echo "  ⚠ 已设置 SKIP_LLM_CHECK=1，跳过模型连通性检查（页面可开，推理可能失败）"
@@ -36,6 +45,27 @@ else
   " "$LLM_API_BASE" "$LLM_MODEL_ID"
 fi
 
+echo "检查 RAG embedding：$WAR_TRAUMA_EMB_BASE/models"
+if [[ "${SKIP_RAG_CHECK:-0}" == "1" ]]; then
+  echo "  ⚠ 已设置 SKIP_RAG_CHECK=1，跳过 embedding 连通性检查（RAG 检索可能失败）"
+else
+  "$NODE" -e "
+    const base=process.argv[1].replace(/\/$/,'');
+    const expected=process.argv[2];
+    fetch(base+'/models',{signal:AbortSignal.timeout(10000)})
+      .then(r=>r.ok?r.json():Promise.reject(new Error('HTTP '+r.status)))
+      .then(d=>{
+        const ids=(d.data||[]).map(x=>x.id);
+        if(expected && !ids.includes(expected)) {
+          console.warn('  ⚠ embedding model id 未命中期望 '+expected+'，实际：'+ids.join(', '));
+        } else {
+          console.log('  ✓ embedding 可达'+(expected?(' / '+expected):''));
+        }
+      })
+      .catch(e=>{console.error('  ✗ '+e.message);process.exit(1)});
+  " "$WAR_TRAUMA_EMB_BASE" "$WAR_TRAUMA_EMB_MODEL"
+fi
+
 if ! pid_alive "$RUN_DIR/dialogue.pid"; then
   echo "启动 dialogue backend :$DIALOGUE_PORT"
   (
@@ -51,6 +81,10 @@ if ! pid_alive "$RUN_DIR/dialogue.pid"; then
       DEMO_DEFAULT_MODEL="$LLM_DISPLAY_NAME" \
       DEMO_SKIP_MODEL_STARTUP=1 \
       VLLM_API_KEY="$LLM_API_KEY" \
+      WAR_TRAUMA_RAG_DIR="$WAR_TRAUMA_RAG_DIR" \
+      WAR_TRAUMA_EMB_BASE="$WAR_TRAUMA_EMB_BASE" \
+      WAR_TRAUMA_EMB_MODEL="$WAR_TRAUMA_EMB_MODEL" \
+      WAR_TRAUMA_TOP_K="$WAR_TRAUMA_TOP_K" \
       "$PYTHON" serve_vllm.py
   ) >>"$LOG_DIR/dialogue.log" 2>&1 &
   echo $! >"$RUN_DIR/dialogue.pid"
@@ -61,7 +95,13 @@ if ! pid_alive "$RUN_DIR/trauma.pid"; then
   (
     cd "$OFFLINE_ROOT/app/trauma-backend"
     exec env \
+      PYTHONPATH="$OFFLINE_ROOT/shared/python${PYTHONPATH:+:$PYTHONPATH}" \
       API_PORT="$TRAUMA_PORT" \
+      DIALOGUE_MODEL_NAME="$LLM_DISPLAY_NAME" \
+      DIALOGUE_MODEL_API_BASE="$LLM_API_BASE" \
+      DIALOGUE_MODEL_ID="$LLM_MODEL_ID" \
+      DIALOGUE_MODEL_REGISTRY_FILE="$OFFLINE_ROOT/app/dialogue-backend/runtime_model_registry.json" \
+      VLLM_API_KEY="$LLM_API_KEY" \
       VLLM_G9V_BASE_URL="$LLM_API_BASE" \
       VLLM_G9V_API_KEY="$LLM_API_KEY" \
       VLLM_G9V_MODEL="$LLM_MODEL_ID" \
@@ -102,3 +142,5 @@ echo ""
 echo "启动完成："
 echo "  http://127.0.0.1:$GATEWAY_PORT/dialogue/"
 echo "  http://127.0.0.1:$GATEWAY_PORT/med-trauma/"
+echo "  RAG 语料：$WAR_TRAUMA_RAG_DIR"
+echo "  RAG embedding：$WAR_TRAUMA_EMB_BASE ($WAR_TRAUMA_EMB_MODEL)"

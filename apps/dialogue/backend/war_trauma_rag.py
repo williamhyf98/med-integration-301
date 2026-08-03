@@ -2,6 +2,13 @@
 
 This module deliberately only retrieves evidence. Final answer generation stays
 inside serve_vllm.py so the frontend's selected model remains authoritative.
+
+Paths are resolved from environment variables (no machine-absolute defaults):
+  WAR_TRAUMA_RAG_DIR       base dir with UltraRAG-style layout
+  WAR_TRAUMA_CORPUS_PATH   optional explicit corpus jsonl
+  WAR_TRAUMA_EMBEDDING_PATH optional explicit embedding .npy
+  WAR_TRAUMA_EMB_BASE      embedding OpenAI-compatible API root
+  WAR_TRAUMA_EMB_MODEL     embedding model id
 """
 
 import json
@@ -13,9 +20,26 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 
-BASE_RAG_DIR = Path(os.environ.get("WAR_TRAUMA_RAG_DIR", "/local_data/medical/Med-Rag/UltraRAG"))
-DEFAULT_CORPUS_PATH = BASE_RAG_DIR / "output/corpus/war_trauma_books_chunks.jsonl"
-DEFAULT_EMBEDDING_PATH = BASE_RAG_DIR / "embedding/war_trauma_books_embedding.npy"
+def _env_path(name: str) -> Optional[Path]:
+    raw = (os.environ.get(name) or "").strip()
+    return Path(raw) if raw else None
+
+
+def _resolve_base_rag_dir() -> Path:
+    override = _env_path("WAR_TRAUMA_RAG_DIR")
+    if override is not None:
+        return override
+    # Relative placeholder only; deploy/offline start scripts must set WAR_TRAUMA_RAG_DIR.
+    return Path("data/rag")
+
+
+BASE_RAG_DIR = _resolve_base_rag_dir()
+DEFAULT_CORPUS_PATH = _env_path("WAR_TRAUMA_CORPUS_PATH") or (
+    BASE_RAG_DIR / "output/corpus/war_trauma_books_chunks.jsonl"
+)
+DEFAULT_EMBEDDING_PATH = _env_path("WAR_TRAUMA_EMBEDDING_PATH") or (
+    BASE_RAG_DIR / "embedding/war_trauma_books_embedding.npy"
+)
 
 EMB_BASE_URL = os.environ.get("WAR_TRAUMA_EMB_BASE", "http://127.0.0.1:65507/v1").rstrip("/")
 EMB_MODEL = os.environ.get("WAR_TRAUMA_EMB_MODEL", "qwen3-vl-embedding")
@@ -100,9 +124,15 @@ class WarTraumaRAG:
             if self._chunks is not None and self._embeddings is not None:
                 return
             if not self.corpus_path.exists():
-                raise FileNotFoundError(f"RAG corpus not found: {self.corpus_path}")
+                raise FileNotFoundError(
+                    f"RAG corpus not found: {self.corpus_path} "
+                    f"(set WAR_TRAUMA_RAG_DIR or WAR_TRAUMA_CORPUS_PATH)"
+                )
             if not self.embedding_path.exists():
-                raise FileNotFoundError(f"RAG embeddings not found: {self.embedding_path}")
+                raise FileNotFoundError(
+                    f"RAG embeddings not found: {self.embedding_path} "
+                    f"(set WAR_TRAUMA_RAG_DIR or WAR_TRAUMA_EMBEDDING_PATH)"
+                )
 
             import numpy as np
 
