@@ -27,10 +27,10 @@ bash stop-all.sh
 
 | 选项 | 说明 |
 |------|------|
-| `GATEWAY_PORT=3080 bash start-all.sh` | 指定网关端口（无 root 绑 80 时常用） |
+| `GATEWAY_PORT=4080 bash start-all.sh` | 指定网关端口（无 root 绑 80 时常用） |
 | `SKIP_GATEWAY=1 bash start-all.sh` | 只起子系统，不起网关 |
 
-统一入口（网关端口为 `<gw>`，默认尝试 `80`，无权限回落 `3080`）：
+统一入口（网关端口为 `<gw>`，默认尝试 `80`，无权限回落 `4080`）：
 
 - 对话：`http://<host>:<gw>/dialogue/`
 - 战创伤：`http://<host>:<gw>/med-trauma/`
@@ -39,9 +39,9 @@ bash stop-all.sh
 ### 只起单个子系统
 
 ```bash
-bash start.sh                  # dialogue（前端 :5140 / 后端 :8010）
-bash start-med-trauma.sh       # med-trauma（:5141 / :8011）
-bash start-med-mas.sh          # med-mas（:5142 / :8012）
+bash start.sh                  # dialogue（前端 :5140 / 后端 :8110）
+bash start-med-trauma.sh       # med-trauma（:5141 / :8111）
+bash start-med-mas.sh          # med-mas（:5142 / :8112）
 
 # dialogue 启动时顺带拉起旁路应用
 START_MED_TRAUMA=1 bash start.sh
@@ -74,9 +74,9 @@ bash start-gateway.sh
 
 | 服务 | 前端 | 后端 API |
 |------|------|----------|
-| dialogue | `:5140` → `/dialogue/` | `:8010` → `/api/dialogue/` |
-| med-trauma | `:5141` → `/med-trauma/` | `:8011` → `/api/med-trauma/` |
-| med-mas | `:5142` → `/med-mas/` | `:8012` → `/api/med-mas/` |
+| dialogue | `:5140` → `/dialogue/` | `:8110` → `/api/dialogue/` |
+| med-trauma | `:5141` → `/med-trauma/` | `:8111` → `/api/med-trauma/` |
+| med-mas | `:5142` → `/med-mas/` | `:8112` → `/api/med-mas/` |
 
 ```text
 /                 → 302 → /dialogue/

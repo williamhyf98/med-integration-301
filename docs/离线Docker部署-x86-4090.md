@@ -61,7 +61,7 @@
           ┌─────────────────────────┼─────────────────────────┐
           ▼                         ▼                         ▼
    dialogue-backend          trauma-backend              mas-backend
-   （容器 :8010）              （容器 :8011）               （容器 :8012）
+   （容器 :8110）              （容器 :8111）               （容器 :8112）
           │                         │                         │
           └─────────────────────────┴─────────────────────────┘
                                     │
@@ -248,9 +248,9 @@ stage: 最终镜像          →  仅 COPY dist 到 nginx 或共享 volume
 
 | 服务 | 依赖文件 | 端口（容器内） |
 |------|----------|----------------|
-| dialogue-backend | `apps/dialogue/backend/requirements.txt`（或仓库统一 requirements） | 8010 |
-| trauma-backend | `apps/med-trauma/backend/requirements.txt` | 8011 |
-| mas-backend | `apps/med-mas/requirements.txt` | 8012 |
+| dialogue-backend | `apps/dialogue/backend/requirements.txt`（或仓库统一 requirements） | 8110 |
+| trauma-backend | `apps/med-trauma/backend/requirements.txt` | 8111 |
+| mas-backend | `apps/med-mas/requirements.txt` | 8112 |
 
 #### C1. 离线 pip（有网机构建）
 
@@ -299,9 +299,9 @@ RUN pip install --no-index --find-links=/wheels -r requirements.txt
 参考现网 [`deploy/nginx/med-integration-301.conf`](nginx/med-integration-301.conf)，改为 Compose 服务名：
 
 ```text
-upstream dialogue_be { server dialogue-backend:8010; }
-upstream trauma_be   { server trauma-backend:8011; }
-upstream mas_be      { server mas-backend:8012; }
+upstream dialogue_be { server dialogue-backend:8110; }
+upstream trauma_be   { server trauma-backend:8111; }
+upstream mas_be      { server mas-backend:8112; }
 ```
 
 静态根示例：
@@ -315,12 +315,12 @@ upstream mas_be      { server mas-backend:8012; }
 保留：
 
 - `/` → 302 `/dialogue/`  
-- `/war_trauma/`、`/data/` 到 trauma 静态资源的兼容 rewrite。当前 trauma 的 mock 数据、背景图仍使用根路径，**这是必配项，不是可选项**。  
+- `/war_trauma/`、`/data/` 到 trauma 静态资源的兼容 rewrite。当前 trauma 的案例图片与 mock 数据仍使用根路径，**这是必配项，不是可选项**。
 - 根路径 `/logo.png`、`/logo_g9_med.png`、`/logo_g9.png` 的兼容处理；至少保证 trauma `index.html` 的 `/logo_g9.png` 可访问。  
 - `client_max_body_size`（上传影像，建议 ≥ 100m）  
 - 长超时（流式：`proxy_read_timeout` ≥ 600s）
 
-**适配检查**：只暴露宿主机一个端口（如 `80` 或 `3080`）；后端端口可不映射到宿主机。
+**适配检查**：只暴露宿主机一个端口（如 `80` 或 `4080`）；后端端口可不映射到宿主机。
 
 ---
 
@@ -500,7 +500,7 @@ docker compose -f docker-compose.offline.yml --env-file .env up -d
 | 7 | 断外网 | 服务仍可用（不访问公网） |
 | 8 | 无 3D/M3D | 不出现硬依赖报错；稳定版入口隐藏 |
 | 9 | `GET /v1/models` | 返回的 id 与三后端配置逐字一致 |
-| 10 | trauma 案例图片、背景、logo | `/war_trauma/`、`/data/`、根路径 logo 均无 404 |
+| 10 | trauma 案例图片、mock 数据、logo | `/war_trauma/`、`/data/`、根路径 logo 均无 404 |
 | 11 | dialogue RAG | 深度搜索/RAG 入口隐藏，请求不触发检索 |
 | 12 | 27B 多模态契约 | 文本、单图、多图、流式、JSON 结构化输出均通过 |
 | 13 | 重启恢复 | 重启宿主机后 vLLM 与应用栈自动恢复；持久化数据仍存在 |
@@ -619,7 +619,7 @@ docker compose -f docker-compose.offline.yml --env-file .env up -d
 | 三后端 model id 与 vLLM 不一致 | `.env` 三组 model id 统一取自 `/v1/models`，并与 `--served-model-name` 对照验收 |
 | 容器访问不到宿主机 vLLM | `host-gateway` / 网桥 IP；检查防火墙与监听地址 |
 | 前端 API 指到错误 host | 统一相对路径 `/api/...`，由 Nginx 反代 |
-| trauma 案例图片/背景/logo 404 | Nginx 强制保留 `/war_trauma/`、`/data/`、根路径 logo 兼容规则 |
+| trauma 案例图片/mock 数据/logo 404 | Nginx 强制保留 `/war_trauma/`、`/data/`、根路径 logo 兼容规则 |
 | med-mas 启动检查 RAG 失败 | 关 RAG 开关 + 代码路径允许跳过 |
 | 容器重建后历史、上传和报告丢失 | dialogue 与 med-mas 数据目录使用独立持久化卷；升级前备份，禁止无意执行 `down -v` |
 | med-mas MemorySaver 多进程状态不一致或重启丢 checkpoint | 固定单 worker；明确接受临时 checkpoint 不持久化，需要恢复能力时再部署 Redis/PostgreSQL |

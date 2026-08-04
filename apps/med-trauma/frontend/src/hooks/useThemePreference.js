@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react';
-import { THEME_OPTIONS } from '../warTrauma/constants';
+import {
+  DEFAULT_THEME,
+  THEME_OPTIONS,
+  THEME_STORAGE_KEY,
+} from '../warTrauma/constants';
 
-const THEME_STORAGE_KEY = 'wt-theme:v1';
 const VALID_THEMES = new Set(THEME_OPTIONS.map((t) => t.id));
 
 function readStoredTheme() {
-  if (typeof window === 'undefined') return 'warm';
+  if (typeof window === 'undefined') return DEFAULT_THEME;
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (saved && VALID_THEMES.has(saved)) return saved;
+    localStorage.setItem(THEME_STORAGE_KEY, DEFAULT_THEME);
   } catch {
     // ignore quota / privacy mode
   }
-  return 'warm';
+  return DEFAULT_THEME;
 }
 
 export default function useThemePreference() {

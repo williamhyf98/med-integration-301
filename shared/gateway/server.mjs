@@ -7,9 +7,9 @@
  *   /dialogue/             → Vite :5140
  *   /med-trauma/           → Vite :5141
  *   /med-mas/              → Vite :5142
- *   /api/dialogue/*        → :8010 (strip /api/dialogue)
- *   /api/med-trauma/*      → :8011 (strip /api/med-trauma)
- *   /api/med-mas/*         → :8012 (/api/med-mas/X → /api/X；healthz 特例)
+ *   /api/dialogue/*        → :8110 (strip /api/dialogue)
+ *   /api/med-trauma/*      → :8111 (strip /api/med-trauma)
+ *   /api/med-mas/*         → :8112 (/api/med-mas/X → /api/X；healthz 特例)
  */
 import http from 'node:http';
 import path from 'node:path';
@@ -20,11 +20,11 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 
 const PORT = Number(process.env.GATEWAY_PORT || 80);
 const DIALOGUE_FE = process.env.DIALOGUE_FE || '127.0.0.1:5140';
-const DIALOGUE_BE = process.env.DIALOGUE_BE || '127.0.0.1:8010';
+const DIALOGUE_BE = process.env.DIALOGUE_BE || '127.0.0.1:8110';
 const TRAUMA_FE = process.env.TRAUMA_FE || '127.0.0.1:5141';
-const TRAUMA_BE = process.env.TRAUMA_BE || '127.0.0.1:8011';
+const TRAUMA_BE = process.env.TRAUMA_BE || '127.0.0.1:8111';
 const MED_MAS_FE = process.env.MED_MAS_FE || '127.0.0.1:5142';
-const MED_MAS_BE = process.env.MED_MAS_BE || '127.0.0.1:8012';
+const MED_MAS_BE = process.env.MED_MAS_BE || '127.0.0.1:8112';
 
 function splitHostPort(hp) {
   const [hostname, port] = hp.split(':');
@@ -134,7 +134,7 @@ server.listen(PORT, '0.0.0.0', () => {
 server.on('error', (err) => {
   if (err && err.code === 'EACCES') {
     console.error(`Cannot bind port ${PORT} (need root/capabilities). Try:`);
-    console.error(`  GATEWAY_PORT=3080 bash start-gateway.sh`);
+    console.error(`  GATEWAY_PORT=4080 bash start-gateway.sh`);
     console.error(`  or: sudo GATEWAY_PORT=80 bash start-gateway.sh`);
   } else if (err && err.code === 'EADDRINUSE') {
     console.error(`Port ${PORT} already in use.`);

@@ -117,6 +117,8 @@ function SystemConfigDrawer({
   onRestoreDefaults,
   enableThink,
   onEnableThinkChange,
+  enableRag = false,
+  onEnableRagChange,
   useSystemPrompt,
   onUseSystemPromptChange,
   taskModes = [],
@@ -148,15 +150,112 @@ function SystemConfigDrawer({
     [displayedModel, models],
   );
 
-  const providerTheme = useMemo(() => ({
-    algorithm: themeMode === 'dark'
-      ? antdTheme.darkAlgorithm
-      : antdTheme.defaultAlgorithm,
-    token: {
-      colorPrimary: themeMode === 'warm' ? '#d9634a' : (themeMode === 'dark' ? '#4db0ff' : '#2f7bff'),
-      borderRadius: 10,
-    },
-  }), [themeMode]);
+  const providerTheme = useMemo(() => {
+    const usesDarkAlgorithm = themeMode === 'dark' || themeMode === 'field';
+    const isFieldTheme = themeMode === 'field';
+    const colorPrimary = themeMode === 'dark'
+      ? '#4db0ff'
+      : isFieldTheme
+        ? '#b5ad7b'
+        : '#496b52';
+    return {
+      algorithm: usesDarkAlgorithm ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+      token: {
+        colorPrimary,
+        ...(isFieldTheme ? {
+          colorBgBase: '#52604a',
+          colorBgContainer: '#68755f',
+          colorBgElevated: '#616f59',
+          colorBgLayout: '#52604a',
+          colorBgSpotlight: '#4c5945',
+          colorFill: '#65725c',
+          colorFillSecondary: '#616e58',
+          colorFillTertiary: '#5d6a54',
+          colorFillQuaternary: '#596650',
+          colorFillAlter: '#5e6b56',
+          colorBorder: '#958c6e',
+          colorBorderSecondary: '#817961',
+          colorText: '#f2eddf',
+          colorTextSecondary: '#e0dac7',
+          colorTextTertiary: '#c9c1a7',
+          colorTextQuaternary: '#b7af96',
+          colorTextPlaceholder: '#c9c1a7',
+          colorLink: '#e0d6aa',
+          colorLinkHover: '#eee5c3',
+          colorLinkActive: '#bdb382',
+          colorInfo: '#b9af7c',
+          colorInfoBg: '#5f6c56',
+          colorInfoBorder: '#91886b',
+          colorSuccess: '#cbd59d',
+          colorSuccessBg: '#65725c',
+          colorSuccessBorder: '#9ba47a',
+          colorWarning: '#d8c68c',
+          colorWarningBg: '#6b7057',
+          colorWarningBorder: '#a89c70',
+          colorError: '#e2b4a1',
+          colorErrorBg: '#705d51',
+          colorErrorBorder: '#ae8877',
+          colorPrimaryBg: '#66735d',
+          colorPrimaryBgHover: '#6c7963',
+          controlOutline: 'rgba(181, 173, 123, 0.22)',
+        } : {}),
+        borderRadius: 10,
+      },
+      components: isFieldTheme ? {
+        Drawer: {
+          colorBgElevated: '#52604a',
+        },
+        Input: {
+          colorBgContainer: '#66745e',
+          colorBorder: '#8d8468',
+          activeBorderColor: '#a79d78',
+          hoverBorderColor: '#9b9272',
+        },
+        InputNumber: {
+          colorBgContainer: '#66745e',
+          colorBorder: '#8d8468',
+          activeBorderColor: '#a79d78',
+          hoverBorderColor: '#9b9272',
+        },
+        Select: {
+          colorBgContainer: '#66745e',
+          colorBorder: '#8d8468',
+          activeBorderColor: '#a79d78',
+          hoverBorderColor: '#9b9272',
+        },
+        Table: {
+          colorBgContainer: '#68755f',
+          headerBg: '#5e6b56',
+          headerColor: '#eee8d8',
+          rowHoverBg: '#707d67',
+          borderColor: '#817961',
+        },
+        Descriptions: {
+          labelBg: '#5e6b56',
+          contentColor: '#f2eddf',
+          labelColor: '#e0dac7',
+        },
+        Alert: {
+          colorInfoBg: '#5f6c56',
+          colorInfoBorder: '#91886b',
+        },
+        Tag: {
+          defaultBg: '#69765f',
+          defaultColor: '#eee8d8',
+        },
+        Collapse: {
+          headerBg: '#5e6b56',
+          contentBg: '#68755f',
+        },
+        Tabs: {
+          itemColor: '#d9d3c0',
+          itemHoverColor: '#ece3c9',
+          itemSelectedColor: '#f0e6c5',
+          inkBarColor: '#b5ad7b',
+        },
+      } : undefined,
+    };
+  }, [themeMode]);
 
   const fetchRuntimeConfig = useCallback(async () => {
     setRuntimeLoading(true);
@@ -422,6 +521,16 @@ function SystemConfigDrawer({
               checked={supportsThink && enableThink}
               disabled={!supportsThink}
               onChange={onEnableThinkChange}
+            />
+          </Space>
+          <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+            <div>
+              <Text strong>RAG 模式</Text>
+              <div><Text type="secondary">开启后对话会检索战创伤教材并注入证据</Text></div>
+            </div>
+            <Switch
+              checked={!!enableRag}
+              onChange={onEnableRagChange}
             />
           </Space>
           <Space style={{ width: '100%', justifyContent: 'space-between' }}>

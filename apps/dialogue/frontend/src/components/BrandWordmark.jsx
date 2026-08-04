@@ -1,16 +1,16 @@
 import React from 'react';
 
 /**
- * 「九格·医学」横版字标：清透保留原紫蓝渐变图；
- * 指挥台 / 暖诊用 mask + 主题色渐变重着色，贴合界面风格。
+ * 「九格·医学」横版字标：按当前界面主题重着色。
  */
 const THEME_FILL = {
   dark: 'linear-gradient(118deg, #5eead4 0%, #2dd4bf 38%, #4db0ff 100%)',
-  warm: 'linear-gradient(118deg, #e8926a 0%, #d9634a 44%, #3a9d9d 100%)',
+  field: 'linear-gradient(118deg, #dce8d3 0%, #9eb67a 48%, #6f8950 100%)',
+  military: 'linear-gradient(118deg, #45512e 0%, #59663b 48%, #87965a 100%)',
 };
 
 export default function BrandWordmark({
-  theme = 'clinical',
+  theme = 'military',
   className,
   style,
   alt = '九格·医学',

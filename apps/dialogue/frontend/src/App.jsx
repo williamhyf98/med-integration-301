@@ -54,12 +54,28 @@ const ANTAFU_URL = (import.meta.env.VITE_ANTAFU_URL && String(import.meta.env.VI
 const ANTAFU_PAGE_PATH = '/antafu';
 const ENABLE_ANTAFU_COMPARE = String(import.meta.env.VITE_ENABLE_ANTAFU_COMPARE || '').toLowerCase() === 'true';
 const ENABLE_RAG_DEMO = String(import.meta.env.VITE_ENABLE_RAG_DEMO || '').toLowerCase() === 'true';
+/** 系统配置「RAG 模式」持久化键；打开后对话请求会带 enable_rag=true */
+const RAG_MODE_STORAGE_KEY = 'dlg-rag-mode:v1';
+
+function readStoredRagMode() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(RAG_MODE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 /** offline 构建设 VITE_ENABLE_MED_MAS=false；301 默认保留重症入口 */
 const ENABLE_MED_MAS = import.meta.env.VITE_ENABLE_MED_MAS !== 'false';
 // 稳定版（5173 部署）：只保留「健康问答 / 战创伤诊断」两个任务，隐藏报告解读/药盒识别/深度搜索/表格电子化与 3D 影像画廊
 const STABLE_DEMO = String(import.meta.env.VITE_STABLE_DEMO || '').toLowerCase() === 'true';
+// 军版 offline（assemble.sh）：仅暴露战创伤诊断，隐藏健康问答 Tab 与配置下拉项
+const WAR_TRAUMA_ONLY = String(import.meta.env.VITE_WAR_TRAUMA_ONLY || '').toLowerCase() === 'true';
 // 稳定版保留的任务白名单
-const STABLE_TASK_IDS = ['general', 'war_trauma_diag'];
+const STABLE_TASK_IDS = WAR_TRAUMA_ONLY
+  ? ['war_trauma_diag']
+  : ['general', 'war_trauma_diag'];
+const DEFAULT_TASK_MODE = WAR_TRAUMA_ONLY ? 'war_trauma_diag' : 'general';
 
 /** 战创伤演示入口。网关同域用 /med-trauma/；直连 dialogue Vite(:5140) 时改跳 trauma Vite(:5141) */
 const WAR_TRAUMA_APP_URL = (import.meta.env.VITE_WAR_TRAUMA_APP_URL && String(import.meta.env.VITE_WAR_TRAUMA_APP_URL).trim())
@@ -72,8 +88,8 @@ function openWarTraumaApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  // :80/:443/:3080（Node 网关回退）走同域路径；:5140 直连对话前端时必须跨到 :5141
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  // :80/:443/:4080（Node 网关回退）走同域路径；:5140 直连对话前端时必须跨到 :5141
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/med-trauma/'
     : `${protocol}//${hostname}:5141/med-trauma/`;
@@ -91,7 +107,7 @@ function openMedMasApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/med-mas/'
     : `${protocol}//${hostname}:5142/med-mas/`;
@@ -367,10 +383,10 @@ function ThinkingBlock({ content, streaming = false }) {
   return (
     <div style={{
       marginBottom: '10px',
-      border: '1px solid #f0f0f0',
+      border: '1px solid var(--t08)',
       borderRadius: '8px',
       overflow: 'hidden',
-      background: '#fafafa',
+      background: 'var(--surface-subtle)',
     }}>
       <div
         onClick={() => setManualToggle(prev => prev !== null ? !prev : !isExpanded)}
@@ -381,7 +397,7 @@ function ThinkingBlock({ content, streaming = false }) {
           alignItems: 'center',
           gap: '6px',
           fontSize: '13px',
-          color: '#888',
+          color: 'var(--t04)',
           userSelect: 'none',
         }}
       >
@@ -392,7 +408,7 @@ function ThinkingBlock({ content, streaming = false }) {
         }}>&#9654;</span>
         <span>{streaming ? '思考中...' : '思考过程'}</span>
         {!streaming && (
-          <span style={{ fontSize: '11px', color: '#bbb' }}>
+          <span style={{ fontSize: '11px', color: 'var(--t47)' }}>
             {isExpanded ? '点击收起' : '点击展开'}
           </span>
         )}
@@ -400,9 +416,9 @@ function ThinkingBlock({ content, streaming = false }) {
       {isExpanded && (
         <div ref={scrollRef} style={{
           padding: '10px 14px',
-          borderTop: '1px solid #f0f0f0',
+          borderTop: '1px solid var(--t08)',
           fontSize: '13px',
-          color: '#666',
+          color: 'var(--t07)',
           lineHeight: '1.7',
           maxHeight: '400px',
           overflowY: 'auto',
@@ -822,7 +838,7 @@ const styles = {
     height: '64px',
     borderRadius: '8px',
     overflow: 'visible', // 允许删除按钮超出
-    border: '1px solid #eee'
+    border: '1px solid var(--t08)'
   },
   thumbnail: {
     width: '100%',
@@ -834,8 +850,8 @@ const styles = {
     position: 'absolute',
     top: '-6px',
     right: '-6px',
-    color: '#999',
-    background: '#fff',
+    color: 'var(--t04)',
+    background: 'var(--surface-card)',
     borderRadius: '50%',
     cursor: 'pointer',
     fontSize: '16px',
@@ -926,12 +942,12 @@ const App = () => {
   const [selectedModel, setSelectedModel] = useState('G9-V-Med-0417-49000'); // 当前选择的模型
   const [useSystemPrompt, setUseSystemPrompt] = useState(true); // System Prompt 开关：默认开启证据化卡片 prompt
   const [enableThink, setEnableThink] = useState(false); // Think 模式开关
-  const [enableRag, setEnableRag] = useState(false); // 战创伤 RAG 开关，仅 5177 实验入口显示
+  const [enableRag, setEnableRag] = useState(readStoredRagMode); // 系统配置「RAG 模式」
   const [ragTopK] = useState(3);
   const [ragCorpus] = useState('war_trauma'); // 当前选中的 RAG 语料库
   const [, setRagCorpora] = useState([]); // 后端 /rag/corpora 返回的语料库列表
   const [taskModes, setTaskModes] = useState([]); // 后端 /task-modes 返回的模式列表
-  const [taskMode, setTaskMode] = useState('general'); // 当前选中的任务模式
+  const [taskMode, setTaskMode] = useState(DEFAULT_TASK_MODE); // 当前选中的任务模式
   const [systemPromptText, setSystemPromptText] = useState('');
   const [showSystemConfig, setShowSystemConfig] = useState(false);
   const [temperature, setTemperature] = useState(0.7);
@@ -1032,20 +1048,17 @@ const App = () => {
   ];
 
   // 过滤掉不应在当前入口暴露的任务模式：
-  // - 稳定版（5173）：只保留 STABLE_TASK_IDS（健康问答 / 战创伤诊断），隐去报告解读/药盒识别/深度搜索/表格电子化
-  // - deep_search 依赖 RAG，5173 普通入口（ENABLE_RAG_DEMO=false）下隐藏，避免出现「prompt 提示用检索证据但前端根本不发 enable_rag」的歧义行为
+  // - 稳定版：只保留 STABLE_TASK_IDS（普通：健康问答+战创伤；军版 WAR_TRAUMA_ONLY：仅战创伤）
+  // - 完整版：透传后端任务列表（含深度搜索）；RAG 由系统配置「RAG 模式」控制
   const filterAvailableTaskModes = (modes) => {
     if (!Array.isArray(modes)) return [];
     if (STABLE_DEMO) {
-      // 稳定版：按白名单固定顺序取任务；后端未注册的用前端 fallback 补，保证「健康问答/战创伤诊断」都在
+      // 稳定版：按白名单固定顺序取任务；后端未注册的用前端 fallback 补
       return STABLE_TASK_IDS
         .map(id => modes.find(m => m.id === id) || FALLBACK_TASK_MODES.find(m => m.id === id))
         .filter(Boolean);
     }
-    return modes.filter(m => {
-      if (m.id === 'deep_search' && !ENABLE_RAG_DEMO) return false;
-      return true;
-    });
+    return modes;
   };
 
   const fetchTaskModes = async () => {
@@ -1078,12 +1091,21 @@ const App = () => {
     setRagCorpora(FALLBACK_RAG_CORPORA);
   };
 
-  // 切换任务模式：同步 RAG 开关，并刷新边栏 System Prompt 为「基础 + 当前任务追加」的生效文本
+  const persistEnableRag = (checked) => {
+    setEnableRag(checked);
+    try {
+      localStorage.setItem(RAG_MODE_STORAGE_KEY, checked ? '1' : '0');
+    } catch {
+      // ignore quota / privacy mode
+    }
+  };
+
+  // 切换任务模式：深度搜索等任务默认建议开启 RAG；刷新边栏 System Prompt
   const handleTaskModeChange = (modeId) => {
     setTaskMode(modeId);
     const meta = taskModes.find(m => m.id === modeId);
-    if (ENABLE_RAG_DEMO && meta) {
-      setEnableRag(!!meta.default_enable_rag);
+    if (meta?.default_enable_rag) {
+      persistEnableRag(true);
     }
     fetchSystemPrompt(modeId);
   };
@@ -1118,7 +1140,7 @@ const App = () => {
             ol: (props) => <ol style={{ margin: '4px 0', paddingLeft: '1.5em' }} {...markdownElementProps(props)} />,
             li: (props) => <li style={{ margin: '2px 0', lineHeight: '1.7' }} {...markdownElementProps(props)} />,
             hr: (props) => <hr style={{ border: 'none', borderTop: '1px solid #dbeafe', margin: '8px 0' }} {...markdownElementProps(props)} />,
-            blockquote: (props) => <blockquote style={{ margin: '6px 0', paddingLeft: '10px', borderLeft: '3px solid #93b5e0', color: '#555' }} {...markdownElementProps(props)} />,
+          blockquote: (props) => <blockquote style={{ margin: '6px 0', paddingLeft: '10px', borderLeft: '3px solid var(--brand-line)', color: 'var(--t22)' }} {...markdownElementProps(props)} />,
             code: (props) => props.inline
               ? <code style={{ background: '#e8f0fe', padding: '1px 5px', borderRadius: '3px', fontSize: '0.9em' }} {...markdownElementProps(props, true)} />
               : <code style={{ display: 'block', background: '#e8f0fe', padding: '8px 12px', borderRadius: '4px', fontSize: '0.9em', overflowX: 'auto', lineHeight: '1.5', margin: '6px 0' }} {...markdownElementProps(props, true)} />,
@@ -1206,7 +1228,7 @@ const App = () => {
   // }, [sessions, activeSessionId]);
 
   const fetchSystemPrompt = async (modeId) => {
-    const mode = modeId || taskMode || 'general';
+    const mode = modeId || taskMode || DEFAULT_TASK_MODE;
     try {
       const res = await axios.get(`${API_BASE}/system-prompt`, { params: { task_mode: mode } });
       if (res.data && res.data.prompt != null) {
@@ -1501,7 +1523,7 @@ const App = () => {
       role: 'user',
       content: promptToSend,
       model: selectedModel,
-      enable_rag: ENABLE_RAG_DEMO && enableRag,
+      enable_rag: enableRag,
       // 遍历 fileList，为每张图生成预览 URL（优先已有 thumbUrl，便于再次「复用输入」）
       images: filesToSend.map(f => {
         if (f.thumbUrl) return f.thumbUrl;
@@ -1544,12 +1566,12 @@ const App = () => {
     formData.append('use_system_prompt', useSystemPrompt ? 'true' : 'false');
     const thinkEnabled = enableThink && (selectedModelInfo?.supports_think ?? false);
     formData.append('enable_think', thinkEnabled ? 'true' : 'false');
-    const ragEnabled = ENABLE_RAG_DEMO && enableRag;
+    const ragEnabled = !!enableRag;
     formData.append('enable_rag', ragEnabled ? 'true' : 'false');
     formData.append('rag_top_k', String(ragTopK));
     formData.append('rag_corpus', ragCorpus);
     formData.append('seed', '42');
-    formData.append('task_mode', taskMode || 'general');
+    formData.append('task_mode', taskMode || DEFAULT_TASK_MODE);
     if (volumeIdsToSend.length > 0) {
       formData.append('volume_vids', JSON.stringify(volumeIdsToSend));
     }
@@ -1570,7 +1592,7 @@ const App = () => {
       use_system_prompt: useSystemPrompt,
       enable_think: thinkEnabled,
       enable_rag: ragEnabled,
-      task_mode: taskMode || 'general',
+      task_mode: taskMode || DEFAULT_TASK_MODE,
       rag_sources: [],
     };
     setSessions(prev => prev.map(s =>
@@ -1964,7 +1986,7 @@ const App = () => {
         trigger={null}
         collapsible
         style={styles.sider}
-        className="dlg-sider-glass"
+        className="dlg-sider-glass wt-app-sidebar"
         theme="light"
       >
         {/* 包裹层：保证高度 100% 且为 flex 列，使下方历史区域能正确获得可滚动高度 */}
@@ -2236,7 +2258,7 @@ const App = () => {
         </div>
       </Sider>
 
-      <Layout className="dlg-content-panel" style={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'transparent' }}>
+      <Layout className="dlg-content-panel wt-app-main" style={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'transparent' }}>
         <Content style={styles.content}>
           {ENABLE_RAG_DEMO && batch3d.length > 0 && (
             <Slideshow3D
@@ -2263,7 +2285,9 @@ const App = () => {
                       您好，我是<span style={styles.emptyHeroAccent}>{DIALOGUE_SYSTEM_NAME}</span>
                     </h2>
                     <p style={styles.emptyHeroSub}>
-                      可理解症状描述与医学影像，为您进行健康问答、战创伤诊断，并支持从左侧进入其它工作台。
+                      {WAR_TRAUMA_ONLY
+                        ? '可理解伤情描述与创面/医学影像，为您进行战创伤诊断，并支持从左侧进入其它工作台。'
+                        : '可理解症状描述与医学影像，为您进行健康问答、战创伤诊断，并支持从左侧进入其它工作台。'}
                     </p>
                   </div>
                 </div>
@@ -2296,20 +2320,20 @@ const App = () => {
                       <div style={msg.role === 'user' ? styles.bubbleUser : styles.bubbleAi}>
                         {/* 显示本轮使用的模型名称及开关状态 */}
                         {msg.model && (
-                          <div style={{ fontSize: '11px', color: '#999', marginBottom: '4px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          <div style={{ fontSize: '11px', color: 'var(--t04)', marginBottom: '4px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                             <span>模型：{aliasModelName(msg.model, availableModels)}</span>
                             {msg.use_system_prompt != null && (
-                              <span style={{ color: msg.use_system_prompt ? '#52c41a' : '#bbb' }}>
+                              <span style={{ color: msg.use_system_prompt ? 'var(--accent-teal)' : 'var(--t47)' }}>
                                 {msg.use_system_prompt ? '✦ SP' : '○ SP'}
                               </span>
                             )}
                             {msg.enable_think != null && (
-                              <span style={{ color: msg.enable_think ? '#1677ff' : '#bbb' }}>
+                              <span style={{ color: msg.enable_think ? 'var(--teal-ink)' : 'var(--t47)' }}>
                                 {msg.enable_think ? '✦ Think' : '○ Think'}
                               </span>
                             )}
                             {msg.enable_rag != null && (
-                              <span style={{ color: msg.enable_rag ? '#722ed1' : '#bbb' }}>
+                              <span style={{ color: msg.enable_rag ? 'var(--brand-ink)' : 'var(--t47)' }}>
                                 {msg.enable_rag ? `✦ RAG${msg.rag_sources?.length ? `(${msg.rag_sources.length})` : ''}` : '○ RAG'}
                               </span>
                             )}
@@ -2318,9 +2342,9 @@ const App = () => {
                               const label = meta?.label || msg.task_mode;
                               return (
                                 <span style={{
-                                  color: '#531dab',
-                                  background: '#f9f0ff',
-                                  border: '1px solid #efdbff',
+                                  color: 'var(--brand-ink)',
+                                  background: 'var(--brand-soft)',
+                                  border: '1px solid var(--brand-line)',
                                   borderRadius: '6px',
                                   padding: '0 6px',
                                   fontSize: '11px',
@@ -2341,7 +2365,7 @@ const App = () => {
                               objectFit: 'cover', 
                               borderRadius: '8px', 
                               marginBottom: '8px',
-                              border: '1px solid #eee'
+                              border: '1px solid var(--t08)'
                             }}
                           />
                         ))}
@@ -2366,13 +2390,13 @@ const App = () => {
                             <button
                               onClick={() => handleReuseInput(msg)}
                               style={{
-                                background: 'none', border: '1px solid #e5e5e5', borderRadius: '12px',
-                                padding: '2px 8px', cursor: 'pointer', fontSize: '11px', color: '#999',
+                                background: 'none', border: '1px solid var(--t08)', borderRadius: '12px',
+                                padding: '2px 8px', cursor: 'pointer', fontSize: '11px', color: 'var(--t04)',
                                 display: 'flex', alignItems: 'center', gap: '3px',
                                 transition: 'all 0.2s',
                               }}
-                              onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#1677ff'; e.currentTarget.style.color = '#1677ff'; }}
-                              onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#e5e5e5'; e.currentTarget.style.color = '#999'; }}
+                              onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--brand-line)'; e.currentTarget.style.color = 'var(--brand-ink)'; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--t08)'; e.currentTarget.style.color = 'var(--t04)'; }}
                               title="复制此输入到输入框，可切换模型后重新发送"
                             >
                               <CopyOutlined style={{ fontSize: '11px' }} />
@@ -2426,15 +2450,15 @@ const App = () => {
                                     ul: (props) => <ul style={{ margin: '6px 0', paddingLeft: '1.5em' }} {...markdownElementProps(props)} />,
                                     ol: (props) => <ol style={{ margin: '6px 0', paddingLeft: '1.5em' }} {...markdownElementProps(props)} />,
                                     li: (props) => <li style={{ margin: '3px 0', lineHeight: '1.7' }} {...markdownElementProps(props)} />,
-                                    hr: (props) => <hr style={{ border: 'none', borderTop: '1px solid #e8e8e8', margin: '12px 0' }} {...markdownElementProps(props)} />,
-                                    blockquote: (props) => <blockquote style={{ margin: '8px 0', paddingLeft: '12px', borderLeft: '3px solid #d9d9d9', color: '#666' }} {...markdownElementProps(props)} />,
+                                    hr: (props) => <hr style={{ border: 'none', borderTop: '1px solid var(--t08)', margin: '12px 0' }} {...markdownElementProps(props)} />,
+                                    blockquote: (props) => <blockquote style={{ margin: '8px 0', paddingLeft: '12px', borderLeft: '3px solid var(--brand-line)', color: 'var(--t22)' }} {...markdownElementProps(props)} />,
                                     code: (props) => props.inline
-                                      ? <code style={{ background: '#f5f5f5', padding: '2px 6px', borderRadius: '4px', fontSize: '0.9em', fontFamily: 'Menlo, Monaco, Consolas, monospace' }} {...markdownElementProps(props, true)} />
-                                      : <code style={{ display: 'block', background: '#f6f8fa', padding: '12px 16px', borderRadius: '6px', fontSize: '0.9em', fontFamily: 'Menlo, Monaco, Consolas, monospace', overflowX: 'auto', lineHeight: '1.5', margin: '8px 0' }} {...markdownElementProps(props, true)} />,
-                                    pre: (props) => <pre style={{ margin: '8px 0', background: '#f6f8fa', borderRadius: '6px', overflow: 'auto' }} {...markdownElementProps(props)} />,
+                                      ? <code style={{ background: 'var(--surface-subtle)', color: 'var(--t05)', padding: '2px 6px', borderRadius: '4px', fontSize: '0.9em', fontFamily: 'Menlo, Monaco, Consolas, monospace' }} {...markdownElementProps(props, true)} />
+                                      : <code style={{ display: 'block', background: 'var(--surface-subtle)', color: 'var(--t05)', padding: '12px 16px', borderRadius: '6px', fontSize: '0.9em', fontFamily: 'Menlo, Monaco, Consolas, monospace', overflowX: 'auto', lineHeight: '1.5', margin: '8px 0' }} {...markdownElementProps(props, true)} />,
+                                    pre: (props) => <pre style={{ margin: '8px 0', background: 'var(--surface-subtle)', borderRadius: '6px', overflow: 'auto' }} {...markdownElementProps(props)} />,
                                     table: (props) => <div style={{ overflowX: 'auto', margin: '8px 0' }}><table style={{ borderCollapse: 'collapse', width: '100%', fontSize: '14px' }} {...markdownElementProps(props)} /></div>,
-                                    th: (props) => <th style={{ border: '1px solid #e8e8e8', padding: '8px 12px', background: '#fafafa', fontWeight: 600, textAlign: 'left' }} {...markdownElementProps(props)} />,
-                                    td: (props) => <td style={{ border: '1px solid #e8e8e8', padding: '8px 12px' }} {...markdownElementProps(props)} />,
+                                    th: (props) => <th style={{ border: '1px solid var(--t08)', padding: '8px 12px', background: 'var(--surface-panel)', fontWeight: 600, textAlign: 'left' }} {...markdownElementProps(props)} />,
+                                    td: (props) => <td style={{ border: '1px solid var(--t08)', padding: '8px 12px' }} {...markdownElementProps(props)} />,
                                   }}
                                 >
                                   {fixCJKBoldParsing(optimizeBlankLines(formatCardHeaders(replaceBoxedWithBold(answer))))}
@@ -2443,11 +2467,11 @@ const App = () => {
                                   <details style={{
                                     marginTop: '12px',
                                     padding: '10px 12px',
-                                    border: '1px solid #efdbff',
+                                    border: '1px solid var(--t08)',
                                     borderRadius: '8px',
-                                    background: '#fcfaff',
+                                    background: 'var(--surface-subtle)',
                                   }}>
-                                    <summary style={{ cursor: 'pointer', color: '#722ed1', fontSize: '13px', fontWeight: 600 }}>
+                                    <summary style={{ cursor: 'pointer', color: 'var(--brand-ink)', fontSize: '13px', fontWeight: 600 }}>
                                       检索来源（{msg.rag_sources.length}）
                                     </summary>
                                     <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -2455,15 +2479,15 @@ const App = () => {
                                         <div key={`${source.chunk_id || idx}-${idx}`} style={{
                                           padding: '8px',
                                           borderRadius: '6px',
-                                          background: '#fff',
-                                          border: '1px solid #f0e6ff',
+                                          background: 'var(--surface-card)',
+                                          border: '1px solid var(--t08)',
                                           fontSize: '12px',
-                                          color: '#555',
+                                          color: 'var(--t07)',
                                         }}>
-                                          <div style={{ color: '#333', fontWeight: 600, marginBottom: '4px' }}>
+                                          <div style={{ color: 'var(--t05)', fontWeight: 600, marginBottom: '4px' }}>
                                             [{idx + 1}] {source.volume || '未知卷'} / {source.chapter_path || '未知章节'}
                                           </div>
-                                          <div style={{ color: '#999', marginBottom: '4px' }}>
+                                          <div style={{ color: 'var(--t04)', marginBottom: '4px' }}>
                                             score={typeof source.score === 'number' ? source.score.toFixed(4) : source.score}
                                           </div>
                                           <div style={{ lineHeight: 1.6 }}>{source.preview || source.text}</div>
@@ -2476,7 +2500,7 @@ const App = () => {
                                 </>
                               )}
                               {thinking && !answer && (
-                                <div style={{ color: '#999', fontSize: '13px', fontStyle: 'italic' }}>
+                                <div style={{ color: 'var(--t04)', fontSize: '13px', fontStyle: 'italic' }}>
                                   模型仍在思考中，未生成最终回答（可能需要增大 max_tokens）
                                 </div>
                               )}
@@ -2501,15 +2525,15 @@ const App = () => {
                       disabled={stoppingThink}
                       style={{
                         padding: '8px 20px', borderRadius: '20px', cursor: stoppingThink ? 'not-allowed' : 'pointer',
-                        border: '1px solid #faad14', background: stoppingThink ? '#fffbe6' : '#fff',
-                        color: '#d48806', fontSize: '13px', fontWeight: 500,
+                        border: '1px solid var(--brand-line)', background: stoppingThink ? 'var(--surface-subtle)' : 'var(--surface-card)',
+                        color: 'var(--brand-ink)', fontSize: '13px', fontWeight: 500,
                         transition: 'all 0.2s',
                       }}
                     >
                       {stoppingThink ? '正在终止思考...' : '⏩ 终止思考，直接回答'}
                     </button>
                   ) : (
-                    <div style={{ color: '#ccc' }}>生成中...</div>
+                    <div style={{ color: 'var(--t04)' }}>生成中...</div>
                   )}
                 </div>
               )}
@@ -2535,7 +2559,7 @@ const App = () => {
                 <div style={styles.taskTabsScroll}>
                   {taskModes.map(m => {
                     const active = m.id === taskMode;
-                    const showRagBadge = ENABLE_RAG_DEMO && m.default_enable_rag;
+                    const showRagBadge = !!m.default_enable_rag;
                     return (
                       <div
                         key={m.id}
@@ -2631,17 +2655,6 @@ const App = () => {
                     onOpen3d={() => setShow3dPicker(true)}
                     disabled={loading}
                   />
-
-                  {ENABLE_RAG_DEMO && (
-                    <label className="wt-hit wt-hit--check" style={styles.composerCheck} title="使用知识库检索">
-                      <input
-                        type="checkbox"
-                        checked={enableRag}
-                        onChange={(e) => setEnableRag(e.target.checked)}
-                      />
-                      RAG
-                    </label>
-                  )}
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2747,6 +2760,8 @@ const App = () => {
       onRestoreDefaults={handleRestoreModelDefaults}
       enableThink={enableThink}
       onEnableThinkChange={handleThinkChange}
+      enableRag={enableRag}
+      onEnableRagChange={persistEnableRag}
       useSystemPrompt={useSystemPrompt}
       onUseSystemPromptChange={setUseSystemPrompt}
       taskModes={taskModes}

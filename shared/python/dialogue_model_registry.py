@@ -18,9 +18,15 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-_DEFAULT_REGISTRY_FILE = (
-    _REPO_ROOT / "apps" / "dialogue" / "backend" / "runtime_model_registry.json"
+_PKG_ROOT = Path(__file__).resolve().parents[2]
+# 301: <repo>/apps/dialogue/backend/... ; offline: <pkg>/app/dialogue-backend/...
+_DEFAULT_REGISTRY_CANDIDATES = (
+    _PKG_ROOT / "apps" / "dialogue" / "backend" / "runtime_model_registry.json",
+    _PKG_ROOT / "app" / "dialogue-backend" / "runtime_model_registry.json",
+)
+_DEFAULT_REGISTRY_FILE = next(
+    (p for p in _DEFAULT_REGISTRY_CANDIDATES if p.exists()),
+    _DEFAULT_REGISTRY_CANDIDATES[0],
 )
 
 _QWEN35_INSTRUCT_PRESET: Dict[str, Any] = {

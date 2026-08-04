@@ -82,7 +82,7 @@ function openMedMasApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/med-mas/'
     : `${protocol}//${hostname}:5142/med-mas/`;
@@ -1909,6 +1909,7 @@ export default function WarTraumaDemo({ onExit }) {
         )}
 
         <aside
+          className="wt-app-sidebar"
           style={{
             ...S.sidebar,
             ...(sidebarOpen ? S.sidebarOpen : S.sidebarCollapsed),
@@ -2020,7 +2021,7 @@ export default function WarTraumaDemo({ onExit }) {
           </div>
         </aside>
 
-        <div style={S.mainColumn}>
+        <div className="wt-app-main" style={S.mainColumn}>
       {isMobile && (
         <button
           type="button"

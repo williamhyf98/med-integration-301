@@ -2,10 +2,12 @@
 export const THEME_STORAGE_KEY = 'wt-theme:v1';
 
 export const THEME_OPTIONS = [
-  { id: 'clinical', label: '清透', short: '◐' },
+  { id: 'military', label: '军绿', short: '◐' },
+  { id: 'field', label: '战地', short: '◒' },
   { id: 'dark', label: '指挥台', short: '◑' },
-  { id: 'warm', label: '暖诊', short: '◒' },
 ];
+
+export const DEFAULT_THEME = 'military';
 
 export const SYSTEM_NAME = '九格重症辅助诊疗助手';
 export const SYSTEM_TAGLINE = '重症辅助诊疗';

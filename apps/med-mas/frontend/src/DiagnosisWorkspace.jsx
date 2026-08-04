@@ -257,7 +257,7 @@ const MD_COMPONENTS = {
   ul: ({ node, ...props }) => <ul style={{ margin: '4px 0', paddingLeft: '1.4em', color: 'var(--t16)' }} {...props} />,
   ol: ({ node, ...props }) => <ol style={{ margin: '4px 0', paddingLeft: '1.4em', color: 'var(--t16)' }} {...props} />,
   li: ({ node, ...props }) => <li style={{ margin: '2px 0', lineHeight: 1.65 }} {...props} />,
-  // 正文强调走品牌色；临床危险语义留给 risk chip / planCardRisk（--danger），暖诊下不与 brand 混淆
+  // 正文强调走品牌色；临床危险语义留给 risk chip / planCardRisk（--danger），不与主题色混淆
   strong: ({ node, ...props }) => <strong style={{ fontWeight: 600, color: 'var(--brand-ink)' }} {...props} />,
   em: ({ node, ...props }) => <em style={{ color: 'var(--t21)' }} {...props} />,
   code: ({ node, ...props }) => (
