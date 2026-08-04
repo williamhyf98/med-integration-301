@@ -45,6 +45,7 @@ EMB_BASE_URL = os.environ.get("WAR_TRAUMA_EMB_BASE", "http://127.0.0.1:65507/v1"
 EMB_MODEL = os.environ.get("WAR_TRAUMA_EMB_MODEL", "qwen3-vl-embedding")
 DEFAULT_TOP_K = int(os.environ.get("WAR_TRAUMA_TOP_K", "3"))
 MAX_TOP_K = int(os.environ.get("WAR_TRAUMA_MAX_TOP_K", "8"))
+MIN_SCORE = float(os.environ.get("WAR_TRAUMA_MIN_SCORE", "0.75"))
 
 
 class WarTraumaRAG:
@@ -54,11 +55,13 @@ class WarTraumaRAG:
         embedding_path: Path = DEFAULT_EMBEDDING_PATH,
         emb_base_url: str = EMB_BASE_URL,
         emb_model: str = EMB_MODEL,
+        min_score: float = MIN_SCORE,
     ):
         self.corpus_path = Path(corpus_path)
         self.embedding_path = Path(embedding_path)
         self.emb_base_url = emb_base_url.rstrip("/")
         self.emb_model = emb_model
+        self.min_score = float(min_score)
         self._lock = threading.Lock()
         self._chunks: Optional[List[Dict[str, Any]]] = None
         self._embeddings = None
@@ -83,6 +86,7 @@ class WarTraumaRAG:
             "loaded": self._chunks is not None and self._embeddings is not None,
             "default_top_k": DEFAULT_TOP_K,
             "max_top_k": MAX_TOP_K,
+            "min_score": self.min_score,
             "embedding_service_ok": service_ok,
             "embedding_service_error": service_error,
         }
@@ -184,11 +188,16 @@ class WarTraumaRAG:
 
         results: List[Dict[str, Any]] = []
         for idx in top_indices:
+            score = float(scores[idx])
+            # Layer A hard filter: only evidence strictly above the threshold
+            # is injected into the model prompt or exposed as rag_sources.
+            if score <= self.min_score:
+                continue
             chunk = self._chunks[int(idx)]
             text = chunk.get("contents", chunk.get("text", ""))
             results.append(
                 {
-                    "score": float(scores[idx]),
+                    "score": score,
                     "chunk_id": chunk.get("chunk_id", ""),
                     "title": chunk.get("title", ""),
                     "volume": chunk.get("volume", ""),

@@ -85,6 +85,7 @@ if ! pid_alive "$RUN_DIR/dialogue.pid"; then
       WAR_TRAUMA_EMB_BASE="$WAR_TRAUMA_EMB_BASE" \
       WAR_TRAUMA_EMB_MODEL="$WAR_TRAUMA_EMB_MODEL" \
       WAR_TRAUMA_TOP_K="$WAR_TRAUMA_TOP_K" \
+      WAR_TRAUMA_MIN_SCORE="$WAR_TRAUMA_MIN_SCORE" \
       "$PYTHON" serve_vllm.py
   ) >>"$LOG_DIR/dialogue.log" 2>&1 &
   echo $! >"$RUN_DIR/dialogue.pid"

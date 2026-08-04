@@ -32,6 +32,7 @@ load_config() {
   : "${WAR_TRAUMA_EMB_BASE:=http://127.0.0.1:65507/v1}"
   : "${WAR_TRAUMA_EMB_MODEL:=qwen3-vl-embedding}"
   : "${WAR_TRAUMA_TOP_K:=3}"
+  : "${WAR_TRAUMA_MIN_SCORE:=0.75}"
   # 默认用包内相对路径；config.env 可覆盖
   : "${WAR_TRAUMA_RAG_DIR:=$DATA_DIR/rag}"
 }

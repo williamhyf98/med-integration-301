@@ -3,6 +3,7 @@ import { Button, Dropdown, Modal, Progress, Spin, Tooltip } from 'antd';
 import {
   CompassOutlined,
   DeleteOutlined,
+  DownOutlined,
   EyeOutlined,
   FileAddOutlined,
   FolderOpenOutlined,
@@ -12,6 +13,7 @@ import {
   PictureOutlined,
   PlusOutlined,
   RightOutlined,
+  UpOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import axios from 'axios';
@@ -457,6 +459,7 @@ export default function AttachmentTray({
     showPrevFrame,
     showNextFrame,
   } = useAttachmentPreview(apiBase);
+  const [expandedWarningKeys, setExpandedWarningKeys] = useState(() => new Set());
 
   const removeBatch = (target) => {
     const targetId = target.client_id || target.batch_id;
@@ -464,6 +467,15 @@ export default function AttachmentTray({
     onBatchesChange((current) => current.filter((batch) => (
       (batch.client_id || batch.batch_id) !== targetId
     )));
+  };
+
+  const toggleWarningExpanded = (key) => {
+    setExpandedWarningKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   };
 
   return (
@@ -612,22 +624,62 @@ export default function AttachmentTray({
                   })}
                 </div>
 
-                {warnings.length > 0 && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 5,
-                      marginTop: 7,
-                      color: '#ad6800',
-                      fontSize: 11,
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    <WarningOutlined style={{ marginTop: 2 }} />
-                    <span>{warnings.join('；')}</span>
-                  </div>
-                )}
+                {warnings.length > 0 && (() => {
+                  const warnKey = `${batchKey(batch, batchIndex)}-warnings`;
+                  const expanded = expandedWarningKeys.has(warnKey);
+                  return (
+                    <div style={{ marginTop: 7 }}>
+                      <button
+                        type="button"
+                        onClick={() => toggleWarningExpanded(warnKey)}
+                        aria-expanded={expanded}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '2px 0',
+                          border: 0,
+                          background: 'transparent',
+                          color: '#ad6800',
+                          cursor: 'pointer',
+                          fontSize: 11,
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <WarningOutlined />
+                        <span>
+                          {expanded ? '收起解析提示' : `展开解析提示（${warnings.length}）`}
+                        </span>
+                        {expanded ? <UpOutlined style={{ fontSize: 10 }} /> : <DownOutlined style={{ fontSize: 10 }} />}
+                      </button>
+                      {expanded && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                            marginTop: 4,
+                            padding: '6px 8px',
+                            borderRadius: 8,
+                            background: '#fffbe6',
+                            border: '1px solid #ffe58f',
+                            color: '#ad6800',
+                            fontSize: 11,
+                            lineHeight: 1.45,
+                            maxHeight: 160,
+                            overflowY: 'auto',
+                            whiteSpace: 'pre-wrap',
+                            wordBreak: 'break-word',
+                          }}
+                        >
+                          {warnings.map((warning, warningIndex) => (
+                            <div key={`${warnKey}-${warningIndex}`}>{warning}</div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}

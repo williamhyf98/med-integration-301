@@ -63,6 +63,7 @@ echo "[1/8] 构建 dialogue 前端..."
   cd "$WORK/frontends/dialogue"
   npm ci
   VITE_STABLE_DEMO=true \
+  VITE_WAR_TRAUMA_ONLY=true \
   VITE_ENABLE_RAG_DEMO=false \
   VITE_ENABLE_ANTAFU_COMPARE=false \
   VITE_ENABLE_MED_MAS=false \

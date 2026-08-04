@@ -69,8 +69,13 @@ function readStoredRagMode() {
 const ENABLE_MED_MAS = import.meta.env.VITE_ENABLE_MED_MAS !== 'false';
 // 稳定版（5173 部署）：只保留「健康问答 / 战创伤诊断」两个任务，隐藏报告解读/药盒识别/深度搜索/表格电子化与 3D 影像画廊
 const STABLE_DEMO = String(import.meta.env.VITE_STABLE_DEMO || '').toLowerCase() === 'true';
+// 军版 offline（assemble.sh）：仅暴露战创伤诊断，隐藏健康问答 Tab 与配置下拉项
+const WAR_TRAUMA_ONLY = String(import.meta.env.VITE_WAR_TRAUMA_ONLY || '').toLowerCase() === 'true';
 // 稳定版保留的任务白名单
-const STABLE_TASK_IDS = ['general', 'war_trauma_diag'];
+const STABLE_TASK_IDS = WAR_TRAUMA_ONLY
+  ? ['war_trauma_diag']
+  : ['general', 'war_trauma_diag'];
+const DEFAULT_TASK_MODE = WAR_TRAUMA_ONLY ? 'war_trauma_diag' : 'general';
 
 /** 战创伤演示入口。网关同域用 /med-trauma/；直连 dialogue Vite(:5140) 时改跳 trauma Vite(:5141) */
 const WAR_TRAUMA_APP_URL = (import.meta.env.VITE_WAR_TRAUMA_APP_URL && String(import.meta.env.VITE_WAR_TRAUMA_APP_URL).trim())
@@ -942,7 +947,7 @@ const App = () => {
   const [ragCorpus] = useState('war_trauma'); // 当前选中的 RAG 语料库
   const [, setRagCorpora] = useState([]); // 后端 /rag/corpora 返回的语料库列表
   const [taskModes, setTaskModes] = useState([]); // 后端 /task-modes 返回的模式列表
-  const [taskMode, setTaskMode] = useState('general'); // 当前选中的任务模式
+  const [taskMode, setTaskMode] = useState(DEFAULT_TASK_MODE); // 当前选中的任务模式
   const [systemPromptText, setSystemPromptText] = useState('');
   const [showSystemConfig, setShowSystemConfig] = useState(false);
   const [temperature, setTemperature] = useState(0.7);
@@ -1043,12 +1048,12 @@ const App = () => {
   ];
 
   // 过滤掉不应在当前入口暴露的任务模式：
-  // - 稳定版：只保留 STABLE_TASK_IDS（健康问答 / 战创伤诊断）
+  // - 稳定版：只保留 STABLE_TASK_IDS（普通：健康问答+战创伤；军版 WAR_TRAUMA_ONLY：仅战创伤）
   // - 完整版：透传后端任务列表（含深度搜索）；RAG 由系统配置「RAG 模式」控制
   const filterAvailableTaskModes = (modes) => {
     if (!Array.isArray(modes)) return [];
     if (STABLE_DEMO) {
-      // 稳定版：按白名单固定顺序取任务；后端未注册的用前端 fallback 补，保证「健康问答/战创伤诊断」都在
+      // 稳定版：按白名单固定顺序取任务；后端未注册的用前端 fallback 补
       return STABLE_TASK_IDS
         .map(id => modes.find(m => m.id === id) || FALLBACK_TASK_MODES.find(m => m.id === id))
         .filter(Boolean);
@@ -1223,7 +1228,7 @@ const App = () => {
   // }, [sessions, activeSessionId]);
 
   const fetchSystemPrompt = async (modeId) => {
-    const mode = modeId || taskMode || 'general';
+    const mode = modeId || taskMode || DEFAULT_TASK_MODE;
     try {
       const res = await axios.get(`${API_BASE}/system-prompt`, { params: { task_mode: mode } });
       if (res.data && res.data.prompt != null) {
@@ -1566,7 +1571,7 @@ const App = () => {
     formData.append('rag_top_k', String(ragTopK));
     formData.append('rag_corpus', ragCorpus);
     formData.append('seed', '42');
-    formData.append('task_mode', taskMode || 'general');
+    formData.append('task_mode', taskMode || DEFAULT_TASK_MODE);
     if (volumeIdsToSend.length > 0) {
       formData.append('volume_vids', JSON.stringify(volumeIdsToSend));
     }
@@ -1587,7 +1592,7 @@ const App = () => {
       use_system_prompt: useSystemPrompt,
       enable_think: thinkEnabled,
       enable_rag: ragEnabled,
-      task_mode: taskMode || 'general',
+      task_mode: taskMode || DEFAULT_TASK_MODE,
       rag_sources: [],
     };
     setSessions(prev => prev.map(s =>
@@ -2280,7 +2285,9 @@ const App = () => {
                       您好，我是<span style={styles.emptyHeroAccent}>{DIALOGUE_SYSTEM_NAME}</span>
                     </h2>
                     <p style={styles.emptyHeroSub}>
-                      可理解症状描述与医学影像，为您进行健康问答、战创伤诊断，并支持从左侧进入其它工作台。
+                      {WAR_TRAUMA_ONLY
+                        ? '可理解伤情描述与创面/医学影像，为您进行战创伤诊断，并支持从左侧进入其它工作台。'
+                        : '可理解症状描述与医学影像，为您进行健康问答、战创伤诊断，并支持从左侧进入其它工作台。'}
                     </p>
                   </div>
                 </div>
