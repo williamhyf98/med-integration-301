@@ -4,6 +4,11 @@ __pycache__/
 .venv/
 venv/
 
+# Secrets / local env
+.env
+apps/**/backend/.env
+!**/.env.example
+
 # Logs
 *.log
 runtime_logs/
@@ -18,6 +23,12 @@ node_modules/
 apps/dialogue/frontend/node_modules/
 apps/*/frontend/node_modules/
 apps/*/frontend/dist/
+apps/*/frontend/.vite/
+
+# Med-trauma runtime
+apps/med-trauma/backend/uploads/
+apps/med-trauma/backend/data/
+apps/med-trauma/backend/.venv/
 
 # Training / experiment data (if present)
 grpo_train/
@@ -29,6 +40,9 @@ tmp_hulumed_images/
 # Large binary files
 *.whl
 *.zip
+
+# Offline vLLM runtime build output (conda-pack, ~19G)
+.vllm-build/
 
 # Benchmark/training analysis data
 benchmark_results/
@@ -49,9 +63,13 @@ medbench_*.json
 # 3D volume runtime uploads
 volume3d_store/
 apps/dialogue/backend/volume3d_store/
+apps/dialogue/backend/attachment_store/
+apps/dialogue/backend/runtime_model_registry.json
+apps/dialogue/backend/runtime_model_registry.json.*.tmp
 
 # Exported images / large test data
 exported_images/
 demo_test_cases.jsonl
 
 .cursor/
+run/

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Stop dialogue demo tmux session and leftover managed vLLM workers.
+# Also stops med-trauma by default (SKIP_MED_TRAUMA_STOP=1 to leave it).
+# Also stops med-mas by default (SKIP_MED_MAS_STOP=1 to leave it).
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -31,4 +33,12 @@ done
 pkill -f "$BACKEND_DIR/serve_vllm.py" 2>/dev/null || true
 pkill -f "vite.*$FRONTEND_DIR" 2>/dev/null || true
 
-echo "Stop done. Check: ss -tln | grep -E ':5173|:8000|:81'"
+if [[ "${SKIP_MED_TRAUMA_STOP:-0}" != "1" ]]; then
+  bash "$SCRIPT_DIR/stop-med-trauma.sh" || true
+fi
+
+if [[ "${SKIP_MED_MAS_STOP:-0}" != "1" ]]; then
+  bash "$SCRIPT_DIR/stop-med-mas.sh" || true
+fi
+
+echo "Stop done. Check: ss -tln | grep -E ':5140|:8010|:5141|:8011|:5142|:8012|:81'"

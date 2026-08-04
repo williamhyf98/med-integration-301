@@ -1,13 +1,56 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+/** Serve /war_trauma/* from public (same absolute URL as med-trauma / gateway). */
+function serveWarTraumaAssets() {
+  return {
+    name: 'serve-war-trauma-assets',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = req.url?.split('?')[0] || ''
+        if (!url.startsWith('/war_trauma/')) return next()
+        const filePath = path.join(__dirname, 'public', url)
+        if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) return next()
+        const ext = path.extname(filePath).toLowerCase()
+        const mime = {
+          '.png': 'image/png',
+          '.jpg': 'image/jpeg',
+          '.jpeg': 'image/jpeg',
+          '.gif': 'image/gif',
+          '.webp': 'image/webp',
+          '.svg': 'image/svg+xml',
+        }
+        res.statusCode = 200
+        res.setHeader('Content-Type', mime[ext] || 'application/octet-stream')
+        fs.createReadStream(filePath).pipe(res)
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), serveWarTraumaAssets()],
+  base: '/dialogue/',
   server: {
+    // Allow access via gateway Host header
+    allowedHosts: true,
+    host: '0.0.0.0',
+    port: 5140,
     proxy: {
+      '/api/dialogue': {
+        target: 'http://127.0.0.1:8010',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/dialogue/, ''),
+      },
+      // backward-compatible direct /api when not behind gateway
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: 'http://127.0.0.1:8010',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },

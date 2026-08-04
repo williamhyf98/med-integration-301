@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/logo_g9.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 禁止浏览器缓存 index.html：内部 asset 是 hash 命名的（长期缓存 OK），
+         但 index.html 每次 build 都可能引用新 hash，缓存 index.html 会导致
+         用户加载到旧 JS。加 meta + 依赖 StaticFiles 默认的 ETag 双保险。 -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>九格重症辅助诊疗助手</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

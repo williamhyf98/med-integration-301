@@ -6,6 +6,192 @@
 
 ---
 
+## 2026-07-26 提升用户头像图标可见性
+
+**问题背景**：用户头像图标原为透明底、无边框，在部分主题下不清晰。
+
+**代码修改**：
+- `apps/dialogue/frontend/src/App.jsx` — 用户头像增加品牌浅色圆形底、品牌边框、图标前景色和轻阴影；模型头像保持原样。
+
+**验证结果**：Dialogue build 通过，5140 Vite HMR 生效。
+
+---
+
+## 2026-07-26 统一聊天瀑布流用户/模型消息背景透明度
+
+**问题背景**：用户要求瀑布流中输入消息与模型回复使用相同背景透明度。
+
+**代码修改**：
+- `apps/dialogue/frontend/src/App.jsx` — 用户气泡背景由品牌色混合层改为与模型回复相同的 `var(--surface-card)`；保留用户气泡右下角形状和品牌边框，左右角色仍可区分。
+
+**验证结果**：Dialogue build 通过，5140 Vite HMR 生效。
+
+---
+
+## 2026-07-26 模型配置隐藏内部名称，显示名作为唯一可见标识
+
+**问题背景**：用户要求模型配置不再填写/展示“名称”，仅以显示名和 Model ID 标识；聊天模型下拉只显示显示名，且显示名不可重复。
+
+**代码修改**：
+- `apps/dialogue/backend/runtime_model_registry.py` — 新增公开创建契约：POST 不接受 `name`，由服务端根据显示名自动生成安全稳定的内部 ID；内部注册表仍持久化该 ID以保证请求路由和历史兼容。
+- `apps/dialogue/backend/serve_vllm.py` — 模型配置响应增加 `internal_id`（兼容保留 `name`）；新增/修改时按 trim + Unicode casefold 检查显示名全局唯一，包括内置模型冲突；PUT body 禁止修改内部name；连接测试支持 `internal_id`。
+- `apps/dialogue/frontend/src/ModelConfigManager.jsx` — 表单和表格移除内部名称；仅显示“显示名 / Model ID / API Base”等业务字段；CRUD、测试和恢复操作使用隐藏 `internal_id`。
+- `apps/dialogue/frontend/src/App.jsx`、`SystemConfigDrawer.jsx` — 聊天栏和当前模型选择只显示后端 `display_name`，Select value仍使用内部 ID，确保修改显示名不会破坏历史或请求。
+- `apps/dialogue/backend/tests/test_runtime_model_registry.py`、`apps/dialogue/docs/README_模型配置.md` — 增加自动ID、Unicode显示名、大小写/空白重复、内置冲突和修改冲突测试及契约说明。
+
+**验证结果**：13项 unittest、后端 py_compile、前端定向 lint/build通过。重启5140/8010后在线验证：不传name创建成功并生成`runtime-*`内部ID；`/models`显示唯一显示名；重复显示名返回409；测试模型删除成功。
+
+---
+
+## 2026-07-26 聊天模型下拉改为直接匹配模型 API 注册表
+
+**问题背景**：前端此前额外维护浏览器 localStorage“可选模型集合”，新建模型 API 配置后仍需再手工勾选一次，聊天栏与后端模型注册表可能不一致。
+
+**代码修改**：
+- `apps/dialogue/frontend/src/App.jsx` — 删除 `configuredModelNames`、localStorage 白名单及 reconcile 逻辑；聊天栏模型下拉直接使用 `/models` 返回列表。模型配置 CRUD 触发 `fetchAvailableModels()` 后，新模型自动出现、删除模型自动移除，当前模型不存在时回退默认/首个模型。
+- `apps/dialogue/frontend/src/SystemConfigDrawer.jsx` — 移除重复的“聊天栏可选模型”多选层；当前模型从所有已注册模型选择，并明确聊天栏与“模型 API 配置”保持一致。
+- `apps/dialogue/docs/README_模型配置.md`、`README_多源附件输入.md` — 更新为单一数据源说明。
+
+**验证结果**：相关前端文件定向 lint、Dialogue build 通过；`/models` 已由模型配置 CRUD 在线验证即时更新，Vite HMR 生效。
+
+---
+
+## 2026-07-26 系统设置新增外部模型 API 配置管理
+
+**问题背景**：用户要求在系统设置中直接新增/修改模型，配置 API Base、Model ID、API Key 等，并让聊天栏使用配置后的模型集合。
+
+**代码修改**：
+- `apps/dialogue/backend/runtime_model_registry.py` — 新增线程安全 JSON 注册表；严格校验模型名称、URL、Model ID、采样参数和 token 范围；API Key 原子写入权限 `0600` 文件，支持损坏文件降级、并发写和重启加载。
+- `apps/dialogue/backend/serve_vllm.py` — `ModelEndpoint` 增加逐模型 API Key；客户端缓存按 `(api_base,key)` 隔离；所有模型调用和 `/models` 探测支持 Bearer Key。新增 `/model-configs` GET/POST/PUT/DELETE 和 `/model-configs/test`；启动时合并 runtime 模型，支持内置模型持久化覆盖/恢复；CRUD 后 `/models` 即时刷新。
+- `apps/dialogue/frontend/src/ModelConfigManager.jsx`、`.css` — 系统配置模型页新增模型 API 表格、创建/编辑表单、密码保留/清除、连接测试、删除/恢复、Think与两组推荐推理参数。
+- `apps/dialogue/frontend/src/SystemConfigDrawer.jsx` — 接入模型配置管理器；CRUD 后触发父层重新获取 `/models`。
+- `apps/dialogue/frontend/src/App.jsx` — 修复未知运行时模型显示名回退，不再全部显示为 G9-V-Med；模型配置变化后自动 reconcile 聊天栏模型集合。
+- `.gitignore` — 忽略 `runtime_model_registry.json` 及其临时文件。
+- `apps/dialogue/backend/tests/test_runtime_model_registry.py`、`apps/dialogue/docs/README_模型配置.md` — CRUD、密钥脱敏、认证头、坏文件、并发、重启加载测试及使用说明。
+
+**验证结果**：9 项 unittest、双环境 py_compile、前端定向 lint/build 通过。重启 5140/8010 后在线冒烟：新增模型→`/models`立即可见→连接测试命中远端 Model ID→修改显示名→删除，全部成功；API Key 未回显。
+
+**安全说明**：注册表文件不进入 Git 且权限 0600，但模型管理 API 尚未有独立管理员鉴权；正式对外部署前必须补管理接口认证。
+
+---
+
+## 2026-07-28 移除历史图像张数限制
+
+**问题背景**：用户希望恢复原先行为——会话历史中的旧图不做张数裁剪，也不再在系统配置中暴露该旋钮。
+
+**代码修改**：
+- 删除 `max_history_images` 配置字段、环境变量、`/runtime-config` 可写项，以及系统配置页「历史轮次最多保留图像数」。
+- 删除 `_limit_ctx_history_images`；`/chat` 再次按会话上下文原样携带历史图像（与早期 med-integration-301 行为一致）。
+- 保留 `max_dicom_frames_per_file` / `max_dicom_model_images` / `max_image_long_side` 不变。
+
+---
+
+## 2026-07-27 运行时增加图像长边与历史图像预算
+
+**问题背景**：多轮 DICOM/图片对话易因历史图像叠加和过高分辨率撑爆上下文；需要可调的长边上限，以及「历史最多带几张图」的硬预算。
+
+**代码修改**：
+- `IngestionConfig` / `PUT|GET /runtime-config` 新增 `max_image_long_side`（默认 1600）与 `max_history_images`（默认 0）。
+- 图像/DICOM 渲染路径按 `max_image_long_side` 缩放；`/chat` 在组消息前按 `max_history_images` 裁剪历史图（0 = 仅本轮）。
+- 系统配置「图像与 DICOM 预算」四参数均附中文说明；修复 `_env_int` 对 `0` 误夹到 1 的问题。
+
+---
+
+## 2026-07-26 系统配置支持多模型集合；聊天栏恢复配置模型快速选择
+
+**问题背景**：用户希望模型选择保留在聊天输入栏，但只展示在系统配置中配置好的多个模型；同时要求输入提示明确列出实际支持格式。
+
+**代码修改**：
+- `apps/dialogue/frontend/src/App.jsx` — 新增浏览器持久化 `configuredModelNames`（localStorage key `dialogue.configuredModels.v1`）；自动过滤后端已失效模型，无有效配置时默认全部模型，始终至少保留一个。当前模型被移出集合时复用 `handleModelSelect` 自动切换。聊天输入栏恢复紧凑 Select，仅展示配置模型。
+- `apps/dialogue/frontend/src/SystemConfigDrawer.jsx` — 模型页新增“聊天栏可选模型”多选；当前模型下拉仅从配置集合选择；明确配置保存在当前浏览器。
+- `apps/dialogue/frontend/src/AttachmentTray.jsx` — 输入提示改为“可通过左下角‘+’选择图片、DICOM、PDF、CDA/XML、JSON、文本/Markdown、ECG/WFDB 等资料，也可直接粘贴或拖入”；加号菜单说明同步。
+- `apps/dialogue/docs/README_多源附件输入.md` — 更新模型集合与聊天栏快速选择说明。
+
+**验证结果**：三个相关前端文件定向 lint、Dialogue build 通过；Vite HMR 在线。
+
+---
+
+## 2026-07-26 精简聊天输入区：单一加号输入，配置入口移至左侧栏
+
+**问题背景**：用户要求移除聊天输入区的 Think、System Prompt、编辑、推理参数和独立“多源资料”按钮；所有输入统一走“+”，系统配置入口移到左侧栏。
+
+**代码修改**：
+- `apps/dialogue/frontend/src/AttachmentTray.jsx` — 新增 `UnifiedInputButton`：单一“+”菜单统一提供上传图片、多源资料、资料文件夹，以及实验版 3D 影像；复用现有附件解析上传逻辑和父层图片预览逻辑。
+- `apps/dialogue/frontend/src/App.jsx` — 输入区移除 Think/System Prompt 快捷开关、“编辑”、“系统配置”、模型选择弹层、推理参数弹层、独立多源资料和3D按钮；保留任务 Tab、实验版 RAG、当前模型状态与发送/停止按钮。系统配置导航按钮移至左侧栏，折叠时显示齿轮图标。
+- 删除旧独立 System Prompt Modal 及 `showPromptEditor/promptSaving/showAdvanced/showModelPicker` 等仅服务于旧快捷 UI 的状态；实际 Think、System Prompt、模型和推理参数能力仍由统一配置抽屉控制。
+- `apps/dialogue/docs/README_多源附件输入.md` — 更新统一加号与左侧配置入口说明。
+
+**验证结果**：相关组件定向 lint、Dialogue build 通过；5140/8010 持续在线，Vite HMR 已加载新前端。
+
+---
+
+## 2026-07-26 新增统一“系统配置”抽屉与 DICOM 运行时预算
+
+**问题背景**：DICOM 多帧默认按 8 帧/文件截断，用户要求在配置界面统一管理该参数、模型选择、推理参数和不同任务的 System Prompt。
+
+**代码修改**：
+- `apps/dialogue/backend/ingestion/service.py` — `AttachmentService` 增加线程安全不可变配置快照与原子更新；解析批次和聊天图像收集在操作入口固定快照，避免并发更新导致一次请求内参数前后不一致。
+- `apps/dialogue/backend/serve_vllm.py` — 新增 `GET /runtime-config` 与 `PUT /runtime-config`。运行时可调整 `max_dicom_frames_per_file`（1～64）和 `max_dicom_model_images`（1～256），严格拒绝未知字段/错误类型/越界；重启恢复环境变量默认。
+- `apps/dialogue/frontend/src/SystemConfigDrawer.jsx` — 新增四页签统一配置抽屉：模型、推理参数、多源与 DICOM、任务 Prompt。模型选择复用统一加载逻辑；推理参数直接绑定聊天状态；DICOM 配置即时读写后端；任务 Prompt 按 task mode 读取/保存运行时覆盖。
+- `apps/dialogue/frontend/src/App.jsx` — 新增“系统配置”齿轮入口和 `handleModelSelect`；原模型弹层与配置抽屉共用同一切换逻辑，避免参数行为分叉。
+- `apps/dialogue/backend/tests/test_runtime_config_api.py`、`test_ingestion.py` — 增加 GET/PUT、非法参数、更新后抽帧/总预算、并发快照等测试。
+- `apps/dialogue/docs/README_多源附件输入.md` — 增加配置界面、API 契约和运行时持久性说明。
+
+**验证结果**：新增前端组件 lint、Dialogue build、后端 py_compile 通过。重启 5140/8010 后，经前端代理验证：GET 默认 `8/64`；PUT 更新为 `12/80` 立即生效；越界 65 返回 400；测试后恢复 `8/64`。实现代理补充了 API/并发测试，部署环境仍无 pytest。
+
+---
+
+## 2026-07-26 修复消息气泡中 DICOM 被误判为无浏览器预览
+
+**问题背景**：后端已经生成并返回 DICOM PNG 预览，但发送消息时前端构造附件快照遗漏部分预览字段，用户点击消息气泡中的 DICOM 时出现“暂无浏览器预览”。
+
+**代码修改**：
+- `apps/dialogue/frontend/src/App.jsx` — 用户消息的附件快照保留 `relative_path / metadata / preview_kind / preview_url / model_image_count / byte_size` 等字段。
+- `apps/dialogue/frontend/src/AttachmentTray.jsx` — `MessageAttachmentSummary` 遇到旧消息或字段不完整的附件快照时，按 `batch_id` 自动回查服务端 manifest，再决定预览类型；兼容修复前已存在的消息。
+
+**验证结果**：新增前端文件 lint 与 Dialogue build 通过；运行中附件 API 返回 `dicom_ct / preview_kind=image / preview_url有效 / model_image_count=6`；经 5140 前端代理请求 DICOM preview 返回 `200 image/png`。
+
+**使用提示**：浏览器里已有的 React 本地消息状态仍可能保留旧快照，刷新页面后会从历史 manifest 自动补齐。
+
+---
+
+## 2026-07-26 多源资料支持粘贴/拖拽；DICOM 派生帧进入模型视觉输入
+
+**问题背景**：用户要求多源资料可直接通过复制粘贴、拖动文件/文件夹上传；DICOM 不能只做摘要或首帧预览，需要解析后作为模型输入。
+
+**代码修改**：
+- `apps/dialogue/frontend/src/attachmentUpload.js` — 统一按钮、粘贴、拖拽三种上传入口；支持 `webkitGetAsEntry()` 递归读取文件夹并保留相对路径，限制目录深度/文件数，浏览器不支持时回退 `dataTransfer.files`。
+- `apps/dialogue/frontend/src/App.jsx` — 纯图片拖拽/粘贴保持原视觉输入；含目录或任一非图片资料时整批进入多源解析；纯文本粘贴不拦截。
+- `apps/dialogue/frontend/src/AttachmentTray.jsx` — 复用统一上传函数，提示文案更新为选择/粘贴/拖入。
+- `apps/dialogue/backend/ingestion/{models,parsers,service}.py` — DICOM 解析完整元数据和像素；单帧输出一张 PNG，多帧均匀抽帧；私有 manifest 保存受控 `model_image_refs`，公共 API 仅返回 `model_image_count`。新增每文件帧预算（默认8）和聊天总图预算（默认64），截断时显式记录帧索引与计数。
+- `apps/dialogue/backend/serve_vllm.py` — 从服务端 manifest 安全收集全部 DICOM artifact 派生图，与普通上传图一起作为模型 `image_url`；全部 DICOM 摘要进入文本上下文。SQLite 仍只保存直接上传图片，避免重复保存 DICOM Base64。RAG 使用合并后的图像；M3D 分支不接收2D图时保留摘要并返回明确警告。
+- `apps/dialogue/backend/tests/test_ingestion.py` — 增加单帧、多帧、彩色 DICOM、全部文件收集、总预算、公有契约不泄露私有 ref 等测试。
+
+**验证结果**：实现代理环境 `19 passed`；部署环境 `py_compile`、多帧 DICOM功能冒烟、新增前端文件 lint、Dialogue build 均通过。重启 5140/8010 后，经前端 `/api/dialogue` 代理上传 6 帧合成 CT DICOM：状态 `ready`、`model_image_count=6`、索引 `[0,1,2,3,4,5]`。
+
+**说明**：“全部解析”指每个上传 DICOM 均解析元数据和完整像素数组并形成摘要；视觉模型输入受上下文预算限制，超额帧均匀采样且不静默丢弃。
+
+---
+
+## 2026-07-26 Dialogue 新增独立多源附件摄取与聊天引用
+
+**问题背景**：在 `feat/dialogue-multisource-input` 分支参考 med-mas 的多格式输入处理，为 Dialogue 聊天增加可独立运行的多源资料上传、解析、预览和模型上下文注入；不依赖 med-mas 运行服务，也不恢复遗留 DiagnosisWorkspace。
+
+**代码修改**：
+- `apps/dialogue/backend/ingestion/` — 新增独立附件模型、解析器和批次服务。支持 CDA/XML、JSON/`.xml1`、TXT/Markdown、PDF、普通图片、DICOM、aECG XML/WFDB；按文件降级，不因单文件失败终止整批。
+- `apps/dialogue/backend/serve_vllm.py` — 新增 `POST /attachments/parse`、`GET /attachments/{batch_id}`、受控 preview API；`/chat` 新增 `attachment_batch_ids`，只从服务端 manifest 读取摘要并限制 12000 字符；消息表迁移 `attachments_json`，历史返回附件快照。
+- `apps/dialogue/frontend/src/AttachmentTray.jsx` — 新增“多源资料”多文件/文件夹上传、进度/状态/警告、批次移除、文本/图片/DICOM/PDF受控预览、历史附件摘要。
+- `apps/dialogue/frontend/src/App.jsx` — 接入附件托盘；解析中阻止发送；聊天提交附件批次 ID；用户消息气泡和历史兼容显示附件。
+- `apps/dialogue/backend/tests/test_ingestion.py` — 覆盖文本/JSON/CDA/aECG、路径穿越、大小/数量限制、manifest/preview、批次降级、聊天摘要截断等。
+- `apps/dialogue/{,backend/}requirements.txt`、`.gitignore` — 补解析可选依赖并忽略 `attachment_store`。
+- `apps/dialogue/docs/README_多源附件输入.md` — API、格式、限制、配置、依赖与安全边界说明。
+
+**验证结果**：新增前端组件 eslint clean；Dialogue `npm run build` 通过。部署 Python 环境 `py_compile` 通过；附件服务功能冒烟、FastAPI 上传/查询/预览端到端冒烟通过。已启动 Dialogue（5140/8010），经前端 `/api/dialogue` 代理上传本项目 Markdown 文档成功：artifact=`ready`、受控文本预览可读。实现代理环境曾完成 11 项 pytest；父级复核后新增 ECG 伴随文件用例，但当前部署环境未安装 pytest，未在该环境重跑完整测试。
+
+**已知限制**：暂无 WSI/超声视频/扫描 PDF OCR；DICOM 仅首帧；aECG 未生成标准波形图；附件无删除/过期任务和用户所有权鉴权；正式对外前需补认证、租户隔离与更强的附件 Prompt Injection 检测。
+
+---
+
 ## 2026-07-14 多源诊疗工作台：前端可查看病例原始数据（CDA 全文 + DICOM 影像）
 
 **问题背景**：中栏只展示解析摘要，用户要能在前端「看这些病例数据」——查看 CDA 报告全文与 DICOM 影像（X光/超声）。

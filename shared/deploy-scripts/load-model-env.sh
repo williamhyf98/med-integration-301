@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Load repo-root .env for builtin default model settings.
+# Safe to `source` multiple times. Does not override already-exported vars.
+#
+# Expected: REPO_ROOT is set by the caller.
+# Optional: MED301_ENV_FILE=/path/to/.env
+
+if [[ -z "${REPO_ROOT:-}" ]]; then
+  echo "[load-model-env] REPO_ROOT is not set" >&2
+  return 1 2>/dev/null || exit 1
+fi
+
+_MED301_ENV_FILE="${MED301_ENV_FILE:-$REPO_ROOT/.env}"
+
+_med301_load_env_file() {
+  local file="$1"
+  [[ -f "$file" ]] || return 0
+  local line key val
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "${line//[[:space:]]/}" ]] && continue
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      key="${BASH_REMATCH[1]}"
+      val="${BASH_REMATCH[2]}"
+      if [[ "$val" =~ ^\"(.*)\"$ ]]; then
+        val="${BASH_REMATCH[1]}"
+      elif [[ "$val" =~ ^\'(.*)\'$ ]]; then
+        val="${BASH_REMATCH[1]}"
+      fi
+      # Do not clobber vars already present in the environment.
+      if [[ -z "${!key+x}" ]]; then
+        export "$key=$val"
+      fi
+    fi
+  done < "$file"
+}
+
+_med301_load_env_file "$_MED301_ENV_FILE"
+
+# Normalize / fill aliases so dialogue + trauma/mas share one builtin default.
+_default_name="${DIALOGUE_MODEL_NAME:-Qwen3.5-122B-A10B-stage3-16k-ckpt212}"
+_default_base="${DIALOGUE_MODEL_API_BASE:-${VLLM_122B_API_BASE:-http://10.31.112.47:8000/v1}}"
+_default_base="${_default_base%/}"
+if [[ "$_default_base" != */v1 ]]; then
+  _default_base="${_default_base}/v1"
+fi
+_default_id="${DIALOGUE_MODEL_ID:-${VLLM_122B_MODEL_ID:-$_default_name}}"
+
+export DIALOGUE_MODEL_NAME="${DIALOGUE_MODEL_NAME:-$_default_name}"
+export DIALOGUE_MODEL_API_BASE="${DIALOGUE_MODEL_API_BASE:-$_default_base}"
+export DIALOGUE_MODEL_ID="${DIALOGUE_MODEL_ID:-$_default_id}"
+export DEMO_DEFAULT_MODEL="${DEMO_DEFAULT_MODEL:-$DIALOGUE_MODEL_NAME}"
+export VLLM_API_KEY="${VLLM_API_KEY:-EMPTY}"
+export DEMO_SKIP_MODEL_STARTUP="${DEMO_SKIP_MODEL_STARTUP:-1}"
+
+# Legacy aliases used by older start/deploy scripts
+export VLLM_122B_API_BASE="${VLLM_122B_API_BASE:-$DIALOGUE_MODEL_API_BASE}"
+export VLLM_122B_MODEL_ID="${VLLM_122B_MODEL_ID:-$DIALOGUE_MODEL_ID}"
+
+# Keep trauma / med-mas fallback env aligned with the shared builtin default.
+# (Primary routing still comes from dialogue registry; these are fallbacks.)
+export VLLM_G9V_BASE_URL="${VLLM_G9V_BASE_URL:-$DIALOGUE_MODEL_API_BASE}"
+export VLLM_G9V_MODEL="${VLLM_G9V_MODEL:-$DIALOGUE_MODEL_ID}"
+export VLLM_G9V_API_KEY="${VLLM_G9V_API_KEY:-$VLLM_API_KEY}"
+export LLM_API_BASE="${LLM_API_BASE:-$DIALOGUE_MODEL_API_BASE}"
+export LLM_MODEL_NAME="${LLM_MODEL_NAME:-$DIALOGUE_MODEL_ID}"
+export LLM_API_KEY="${LLM_API_KEY:-$VLLM_API_KEY}"
+
+unset _default_name _default_base _default_id

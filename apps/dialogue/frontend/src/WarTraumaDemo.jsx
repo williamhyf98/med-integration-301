@@ -5,7 +5,7 @@ import { WSE_STAGE_SAMPLES } from './warTraumaMockData';
 
 const API_BASE = (import.meta.env.VITE_API_BASE && String(import.meta.env.VITE_API_BASE).trim())
   ? String(import.meta.env.VITE_API_BASE).trim().replace(/\/$/, '')
-  : '/api';
+  : '/api/dialogue';
 
 const SCENES = [
   { id: 'point_of_injury', label: '伤员发生地', desc: '火线 / 战现场自救互救' },

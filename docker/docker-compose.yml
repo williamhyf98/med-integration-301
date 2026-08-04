@@ -8,7 +8,7 @@ services:
     env_file:
       - .env.301.example
     ports:
-      - "8000:8000"
+      - "8010:8010"
     volumes:
       - ../apps/dialogue/backend:/app/apps/dialogue/backend
     command: ["backend"]
@@ -19,8 +19,8 @@ services:
     volumes:
       - ../apps/dialogue/frontend:/app/apps/dialogue/frontend
     ports:
-      - "5173:5173"
-    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
+      - "5140:5140"
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5140"]
     depends_on:
       - dialogue-backend
 
@@ -29,7 +29,7 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
-      - "8080:80"
+      - "3080:80"
     depends_on:
       - dialogue-frontend
       - dialogue-backend
