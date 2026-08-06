@@ -4361,5 +4361,5 @@ def volume_slice(vid: str, index: int):
 
 
 if __name__ == "__main__":
-    _port = int(os.environ.get("SERVE_PORT", "8010"))
+    _port = int(os.environ.get("SERVE_PORT", "8110"))
     uvicorn.run(app, host="0.0.0.0", port=_port)

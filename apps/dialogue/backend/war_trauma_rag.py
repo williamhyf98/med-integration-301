@@ -2,6 +2,13 @@
 
 This module deliberately only retrieves evidence. Final answer generation stays
 inside serve_vllm.py so the frontend's selected model remains authoritative.
+
+Paths are resolved from environment variables (no machine-absolute defaults):
+  WAR_TRAUMA_RAG_DIR       base dir with UltraRAG-style layout
+  WAR_TRAUMA_CORPUS_PATH   optional explicit corpus jsonl
+  WAR_TRAUMA_EMBEDDING_PATH optional explicit embedding .npy
+  WAR_TRAUMA_EMB_BASE      embedding OpenAI-compatible API root
+  WAR_TRAUMA_EMB_MODEL     embedding model id
 """
 
 import json
@@ -13,14 +20,32 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 
-BASE_RAG_DIR = Path(os.environ.get("WAR_TRAUMA_RAG_DIR", "/local_data/medical/Med-Rag/UltraRAG"))
-DEFAULT_CORPUS_PATH = BASE_RAG_DIR / "output/corpus/war_trauma_books_chunks.jsonl"
-DEFAULT_EMBEDDING_PATH = BASE_RAG_DIR / "embedding/war_trauma_books_embedding.npy"
+def _env_path(name: str) -> Optional[Path]:
+    raw = (os.environ.get(name) or "").strip()
+    return Path(raw) if raw else None
+
+
+def _resolve_base_rag_dir() -> Path:
+    override = _env_path("WAR_TRAUMA_RAG_DIR")
+    if override is not None:
+        return override
+    # Relative placeholder only; deploy/offline start scripts must set WAR_TRAUMA_RAG_DIR.
+    return Path("data/rag")
+
+
+BASE_RAG_DIR = _resolve_base_rag_dir()
+DEFAULT_CORPUS_PATH = _env_path("WAR_TRAUMA_CORPUS_PATH") or (
+    BASE_RAG_DIR / "output/corpus/war_trauma_books_chunks.jsonl"
+)
+DEFAULT_EMBEDDING_PATH = _env_path("WAR_TRAUMA_EMBEDDING_PATH") or (
+    BASE_RAG_DIR / "embedding/war_trauma_books_embedding.npy"
+)
 
 EMB_BASE_URL = os.environ.get("WAR_TRAUMA_EMB_BASE", "http://127.0.0.1:65507/v1").rstrip("/")
 EMB_MODEL = os.environ.get("WAR_TRAUMA_EMB_MODEL", "qwen3-vl-embedding")
 DEFAULT_TOP_K = int(os.environ.get("WAR_TRAUMA_TOP_K", "3"))
 MAX_TOP_K = int(os.environ.get("WAR_TRAUMA_MAX_TOP_K", "8"))
+MIN_SCORE = float(os.environ.get("WAR_TRAUMA_MIN_SCORE", "0.75"))
 
 
 class WarTraumaRAG:
@@ -30,11 +55,13 @@ class WarTraumaRAG:
         embedding_path: Path = DEFAULT_EMBEDDING_PATH,
         emb_base_url: str = EMB_BASE_URL,
         emb_model: str = EMB_MODEL,
+        min_score: float = MIN_SCORE,
     ):
         self.corpus_path = Path(corpus_path)
         self.embedding_path = Path(embedding_path)
         self.emb_base_url = emb_base_url.rstrip("/")
         self.emb_model = emb_model
+        self.min_score = float(min_score)
         self._lock = threading.Lock()
         self._chunks: Optional[List[Dict[str, Any]]] = None
         self._embeddings = None
@@ -59,6 +86,7 @@ class WarTraumaRAG:
             "loaded": self._chunks is not None and self._embeddings is not None,
             "default_top_k": DEFAULT_TOP_K,
             "max_top_k": MAX_TOP_K,
+            "min_score": self.min_score,
             "embedding_service_ok": service_ok,
             "embedding_service_error": service_error,
         }
@@ -83,14 +111,14 @@ class WarTraumaRAG:
         return (
             "### 用户原始问题\n"
             f"{question}\n\n"
-            "### 战创伤教材检索资料\n"
-            "以下资料来自《中华战创伤学》教材，可能与用户问题相关：\n\n"
+            "### 检索资料\n"
+            "以下为检索资料，可能与用户问题相关：\n\n"
             f"{documents}\n\n"
             "### 回答要求\n"
-            "1. 请结合用户上传的图片/多模态信息、用户原始问题和上述教材资料回答。\n"
-            "2. 教材资料能支持的内容请优先引用；资料不足或与图片不一致时，请明确说明。\n"
-            "3. 不要编造教材中没有的细节；必要时给出临床安全提醒。\n"
-            "4. 回答末尾用“参考来源”列出采用的教材章节。\n"
+            "1. 请结合用户上传的图片/多模态信息、用户原始问题和上述检索资料回答。\n"
+            "2. 检索资料能支持的内容请优先引用；资料不足或与图片不一致时，请明确说明。\n"
+            "3. 不要编造检索资料中没有的细节；必要时给出临床安全提醒。\n"
+            "4. 回答末尾用“参考来源”列出采用的文档与章节；文档名须与各片段标注的文档来源一致。\n"
         )
 
     def _ensure_loaded(self):
@@ -100,9 +128,15 @@ class WarTraumaRAG:
             if self._chunks is not None and self._embeddings is not None:
                 return
             if not self.corpus_path.exists():
-                raise FileNotFoundError(f"RAG corpus not found: {self.corpus_path}")
+                raise FileNotFoundError(
+                    f"RAG corpus not found: {self.corpus_path} "
+                    f"(set WAR_TRAUMA_RAG_DIR or WAR_TRAUMA_CORPUS_PATH)"
+                )
             if not self.embedding_path.exists():
-                raise FileNotFoundError(f"RAG embeddings not found: {self.embedding_path}")
+                raise FileNotFoundError(
+                    f"RAG embeddings not found: {self.embedding_path} "
+                    f"(set WAR_TRAUMA_RAG_DIR or WAR_TRAUMA_EMBEDDING_PATH)"
+                )
 
             import numpy as np
 
@@ -154,12 +188,18 @@ class WarTraumaRAG:
 
         results: List[Dict[str, Any]] = []
         for idx in top_indices:
+            score = float(scores[idx])
+            # Layer A hard filter: only evidence strictly above the threshold
+            # is injected into the model prompt or exposed as rag_sources.
+            if score <= self.min_score:
+                continue
             chunk = self._chunks[int(idx)]
             text = chunk.get("contents", chunk.get("text", ""))
             results.append(
                 {
-                    "score": float(scores[idx]),
+                    "score": score,
                     "chunk_id": chunk.get("chunk_id", ""),
+                    "title": chunk.get("title", ""),
                     "volume": chunk.get("volume", ""),
                     "chapter_path": chunk.get("chapter_path", ""),
                     "source_file": chunk.get("source_file", ""),
@@ -171,17 +211,29 @@ class WarTraumaRAG:
 
 
 def compact_preview(text: str, max_chars: int = 240) -> str:
-    compact = " ".join((text or "").split())
+    compact = " ".join((text or "").strip().split())
     if len(compact) <= max_chars:
         return compact
     return compact[:max_chars].rstrip() + "..."
 
 
+def document_source_label(source: Dict[str, Any]) -> str:
+    """Prefer corpus title; fall back to volume when title is missing."""
+    title = (source.get("title") or "").strip()
+    if title:
+        return title
+    volume = (source.get("volume") or "").strip()
+    if volume:
+        return volume
+    return "未知文档"
+
+
 def format_sources_for_prompt(sources: List[Dict[str, Any]]) -> str:
     if not sources:
-        return "未检索到可用教材资料。"
+        return "未检索到可用资料。"
     blocks = []
     for i, source in enumerate(sources, start=1):
+        doc = document_source_label(source)
         volume = source.get("volume") or "未知卷"
         chapter = source.get("chapter_path") or "未知章节"
         text = source.get("text") or ""

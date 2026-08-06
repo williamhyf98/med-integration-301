@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC_ROOT = path.join(ROOT, 'static');
-const PORT = Number(process.env.GATEWAY_PORT || 3080);
-const DIALOGUE_BE = process.env.DIALOGUE_BE || '127.0.0.1:8010';
-const TRAUMA_BE = process.env.TRAUMA_BE || '127.0.0.1:8011';
+const PORT = Number(process.env.GATEWAY_PORT || 4080);
+const DIALOGUE_BE = process.env.DIALOGUE_BE || '127.0.0.1:8110';
+const TRAUMA_BE = process.env.TRAUMA_BE || '127.0.0.1:8111';
 const MIME = {
   '.css': 'text/css; charset=utf-8', '.gif': 'image/gif',
   '.html': 'text/html; charset=utf-8', '.ico': 'image/x-icon',

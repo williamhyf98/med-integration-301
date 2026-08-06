@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Start med-mas frontend (:5142) + backend (:8012) in tmux session med-mas.
+# Start med-mas frontend (:5142) + backend (:8112) in tmux session med-mas.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
 SESSION="${MED_MAS_SESSION:-med-mas}"
-BACKEND_PORT="${MED_MAS_API_PORT:-8012}"
+BACKEND_PORT="${MED_MAS_API_PORT:-8112}"
 FRONTEND_PORT="${MED_MAS_FRONTEND_PORT:-5142}"
 
 # Prefer project conda env, then common locations

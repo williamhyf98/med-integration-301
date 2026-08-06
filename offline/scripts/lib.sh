@@ -19,9 +19,9 @@ load_config() {
   source "$config"
   set +a
 
-  : "${GATEWAY_PORT:=3080}"
-  : "${DIALOGUE_PORT:=8010}"
-  : "${TRAUMA_PORT:=8011}"
+  : "${GATEWAY_PORT:=4080}"
+  : "${DIALOGUE_PORT:=8110}"
+  : "${TRAUMA_PORT:=8111}"
   : "${LLM_API_BASE:?必须填写 LLM_API_BASE}"
   : "${LLM_MODEL_ID:?必须填写 LLM_MODEL_ID}"
   : "${LLM_DISPLAY_NAME:=$LLM_MODEL_ID}"
@@ -29,6 +29,12 @@ load_config() {
   : "${TRAUMA_MAX_TOKENS:=7000}"
   : "${TRAUMA_TIMEOUT:=600}"
   : "${ENABLE_THINKING:=0}"
+  : "${WAR_TRAUMA_EMB_BASE:=http://127.0.0.1:65507/v1}"
+  : "${WAR_TRAUMA_EMB_MODEL:=qwen3-vl-embedding}"
+  : "${WAR_TRAUMA_TOP_K:=3}"
+  : "${WAR_TRAUMA_MIN_SCORE:=0.75}"
+  # 默认用包内相对路径；config.env 可覆盖
+  : "${WAR_TRAUMA_RAG_DIR:=$DATA_DIR/rag}"
 }
 
 ensure_dirs() {

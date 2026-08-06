@@ -61,7 +61,7 @@
           ┌─────────────────────────┼─────────────────────────┐
           ▼                         ▼                         ▼
    dialogue-backend          trauma-backend              mas-backend
-   （容器 :8010）              （容器 :8011）               （容器 :8012）
+   （容器 :8110）              （容器 :8111）               （容器 :8112）
           │                         │                         │
           └─────────────────────────┴─────────────────────────┘
                                     │
@@ -248,9 +248,9 @@ stage: 最终镜像          →  仅 COPY dist 到 nginx 或共享 volume
 
 | 服务 | 依赖文件 | 端口（容器内） |
 |------|----------|----------------|
-| dialogue-backend | `apps/dialogue/backend/requirements.txt`（或仓库统一 requirements） | 8010 |
-| trauma-backend | `apps/med-trauma/backend/requirements.txt` | 8011 |
-| mas-backend | `apps/med-mas/requirements.txt` | 8012 |
+| dialogue-backend | `apps/dialogue/backend/requirements.txt`（或仓库统一 requirements） | 8110 |
+| trauma-backend | `apps/med-trauma/backend/requirements.txt` | 8111 |
+| mas-backend | `apps/med-mas/requirements.txt` | 8112 |
 
 #### C1. 离线 pip（有网机构建）
 
@@ -299,9 +299,9 @@ RUN pip install --no-index --find-links=/wheels -r requirements.txt
 参考现网 [`deploy/nginx/med-integration-301.conf`](nginx/med-integration-301.conf)，改为 Compose 服务名：
 
 ```text
-upstream dialogue_be { server dialogue-backend:8010; }
-upstream trauma_be   { server trauma-backend:8011; }
-upstream mas_be      { server mas-backend:8012; }
+upstream dialogue_be { server dialogue-backend:8110; }
+upstream trauma_be   { server trauma-backend:8111; }
+upstream mas_be      { server mas-backend:8112; }
 ```
 
 静态根示例：
@@ -320,7 +320,7 @@ upstream mas_be      { server mas-backend:8012; }
 - `client_max_body_size`（上传影像，建议 ≥ 100m）  
 - 长超时（流式：`proxy_read_timeout` ≥ 600s）
 
-**适配检查**：只暴露宿主机一个端口（如 `80` 或 `3080`）；后端端口可不映射到宿主机。
+**适配检查**：只暴露宿主机一个端口（如 `80` 或 `4080`）；后端端口可不映射到宿主机。
 
 ---
 

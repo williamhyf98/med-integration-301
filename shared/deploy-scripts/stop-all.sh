@@ -23,4 +23,4 @@ fi
 # 兜底：按命令行特征杀 Node 网关（避免 pid 文件丢失）
 pkill -f "$REPO_ROOT/shared/gateway/server.mjs" 2>/dev/null || true
 
-echo "Stop-all done. Check: ss -tln | grep -E ':5140|:8010|:5141|:8011|:5142|:8012|:3080|:80 '"
+echo "Stop-all done. Check: ss -tln | grep -E ':5140|:8110|:5141|:8111|:5142|:8112|:4080|:80 '"

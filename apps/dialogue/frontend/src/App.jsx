@@ -54,6 +54,18 @@ const ANTAFU_URL = (import.meta.env.VITE_ANTAFU_URL && String(import.meta.env.VI
 const ANTAFU_PAGE_PATH = '/antafu';
 const ENABLE_ANTAFU_COMPARE = String(import.meta.env.VITE_ENABLE_ANTAFU_COMPARE || '').toLowerCase() === 'true';
 const ENABLE_RAG_DEMO = String(import.meta.env.VITE_ENABLE_RAG_DEMO || '').toLowerCase() === 'true';
+/** 系统配置「RAG 模式」持久化键；打开后对话请求会带 enable_rag=true */
+const RAG_MODE_STORAGE_KEY = 'dlg-rag-mode:v1';
+
+function readStoredRagMode() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(RAG_MODE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /** offline 构建设 VITE_ENABLE_MED_MAS=false；301 默认保留重症入口 */
 const ENABLE_MED_MAS = import.meta.env.VITE_ENABLE_MED_MAS !== 'false';
 // 稳定版（5173 部署）：只保留「健康问答 / 战创伤诊断」两个任务，隐藏报告解读/药盒识别/深度搜索/表格电子化与 3D 影像画廊
@@ -72,8 +84,8 @@ function openWarTraumaApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  // :80/:443/:3080（Node 网关回退）走同域路径；:5140 直连对话前端时必须跨到 :5141
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  // :80/:443/:4080（Node 网关回退）走同域路径；:5140 直连对话前端时必须跨到 :5141
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/med-trauma/'
     : `${protocol}//${hostname}:5141/med-trauma/`;
@@ -91,7 +103,7 @@ function openMedMasApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/med-mas/'
     : `${protocol}//${hostname}:5142/med-mas/`;
@@ -926,7 +938,7 @@ const App = () => {
   const [selectedModel, setSelectedModel] = useState('G9-V-Med-0417-49000'); // 当前选择的模型
   const [useSystemPrompt, setUseSystemPrompt] = useState(true); // System Prompt 开关：默认开启证据化卡片 prompt
   const [enableThink, setEnableThink] = useState(false); // Think 模式开关
-  const [enableRag, setEnableRag] = useState(false); // 战创伤 RAG 开关，仅 5177 实验入口显示
+  const [enableRag, setEnableRag] = useState(readStoredRagMode); // 系统配置「RAG 模式」
   const [ragTopK] = useState(3);
   const [ragCorpus] = useState('war_trauma'); // 当前选中的 RAG 语料库
   const [, setRagCorpora] = useState([]); // 后端 /rag/corpora 返回的语料库列表
@@ -1032,8 +1044,8 @@ const App = () => {
   ];
 
   // 过滤掉不应在当前入口暴露的任务模式：
-  // - 稳定版（5173）：只保留 STABLE_TASK_IDS（健康问答 / 战创伤诊断），隐去报告解读/药盒识别/深度搜索/表格电子化
-  // - deep_search 依赖 RAG，5173 普通入口（ENABLE_RAG_DEMO=false）下隐藏，避免出现「prompt 提示用检索证据但前端根本不发 enable_rag」的歧义行为
+  // - 稳定版：只保留 STABLE_TASK_IDS（健康问答 / 战创伤诊断）
+  // - 完整版：透传后端任务列表（含深度搜索）；RAG 由系统配置「RAG 模式」控制
   const filterAvailableTaskModes = (modes) => {
     if (!Array.isArray(modes)) return [];
     if (STABLE_DEMO) {
@@ -1042,10 +1054,7 @@ const App = () => {
         .map(id => modes.find(m => m.id === id) || FALLBACK_TASK_MODES.find(m => m.id === id))
         .filter(Boolean);
     }
-    return modes.filter(m => {
-      if (m.id === 'deep_search' && !ENABLE_RAG_DEMO) return false;
-      return true;
-    });
+    return modes;
   };
 
   const fetchTaskModes = async () => {
@@ -1078,12 +1087,21 @@ const App = () => {
     setRagCorpora(FALLBACK_RAG_CORPORA);
   };
 
-  // 切换任务模式：同步 RAG 开关，并刷新边栏 System Prompt 为「基础 + 当前任务追加」的生效文本
+  const persistEnableRag = (checked) => {
+    setEnableRag(checked);
+    try {
+      localStorage.setItem(RAG_MODE_STORAGE_KEY, checked ? '1' : '0');
+    } catch {
+      // ignore quota / privacy mode
+    }
+  };
+
+  // 切换任务模式：深度搜索等任务默认建议开启 RAG；刷新边栏 System Prompt
   const handleTaskModeChange = (modeId) => {
     setTaskMode(modeId);
     const meta = taskModes.find(m => m.id === modeId);
-    if (ENABLE_RAG_DEMO && meta) {
-      setEnableRag(!!meta.default_enable_rag);
+    if (meta?.default_enable_rag) {
+      persistEnableRag(true);
     }
     fetchSystemPrompt(modeId);
   };
@@ -1501,7 +1519,7 @@ const App = () => {
       role: 'user',
       content: promptToSend,
       model: selectedModel,
-      enable_rag: ENABLE_RAG_DEMO && enableRag,
+      enable_rag: enableRag,
       // 遍历 fileList，为每张图生成预览 URL（优先已有 thumbUrl，便于再次「复用输入」）
       images: filesToSend.map(f => {
         if (f.thumbUrl) return f.thumbUrl;
@@ -1544,7 +1562,7 @@ const App = () => {
     formData.append('use_system_prompt', useSystemPrompt ? 'true' : 'false');
     const thinkEnabled = enableThink && (selectedModelInfo?.supports_think ?? false);
     formData.append('enable_think', thinkEnabled ? 'true' : 'false');
-    const ragEnabled = ENABLE_RAG_DEMO && enableRag;
+    const ragEnabled = !!enableRag;
     formData.append('enable_rag', ragEnabled ? 'true' : 'false');
     formData.append('rag_top_k', String(ragTopK));
     formData.append('rag_corpus', ragCorpus);
@@ -2535,7 +2553,7 @@ const App = () => {
                 <div style={styles.taskTabsScroll}>
                   {taskModes.map(m => {
                     const active = m.id === taskMode;
-                    const showRagBadge = ENABLE_RAG_DEMO && m.default_enable_rag;
+                    const showRagBadge = !!m.default_enable_rag;
                     return (
                       <div
                         key={m.id}
@@ -2632,16 +2650,6 @@ const App = () => {
                     disabled={loading}
                   />
 
-                  {ENABLE_RAG_DEMO && (
-                    <label className="wt-hit wt-hit--check" style={styles.composerCheck} title="使用知识库检索">
-                      <input
-                        type="checkbox"
-                        checked={enableRag}
-                        onChange={(e) => setEnableRag(e.target.checked)}
-                      />
-                      RAG
-                    </label>
-                  )}
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2747,6 +2755,8 @@ const App = () => {
       onRestoreDefaults={handleRestoreModelDefaults}
       enableThink={enableThink}
       onEnableThinkChange={handleThinkChange}
+      enableRag={enableRag}
+      onEnableRagChange={persistEnableRag}
       useSystemPrompt={useSystemPrompt}
       onUseSystemPromptChange={setUseSystemPrompt}
       taskModes={taskModes}

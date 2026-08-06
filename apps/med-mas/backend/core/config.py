@@ -73,7 +73,7 @@ class AppSettings(BaseSettings):
     env: str = Field(default="dev", description="dev / staging / prod")
     debug: bool = Field(default=False)
     host: str = Field(default="0.0.0.0")
-    port: int = Field(default=8012, ge=1, le=65535)
+    port: int = Field(default=8112, ge=1, le=65535)
     log_level: str = Field(default="INFO")
     # 单次诊断请求最长挂起时间（秒），触发人机协同回调后使用。
     request_timeout_seconds: int = Field(default=300, ge=10)

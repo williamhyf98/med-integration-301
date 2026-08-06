@@ -19,7 +19,7 @@ from schemas import AnalyzeStreamRequest
 load_dotenv()
 
 DEMO_TOKEN = os.getenv("DEMO_TOKEN", "demo")
-API_PORT = int(os.getenv("API_PORT", "8011"))
+API_PORT = int(os.getenv("API_PORT", "8111"))
 
 app = FastAPI(title="War Trauma Demo API", version="1.0.0")
 

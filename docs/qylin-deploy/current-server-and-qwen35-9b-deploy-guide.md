@@ -137,7 +137,7 @@ curl http://127.0.0.1:18000/v1/models
 2. 一个推理后端：
 
 ```bash
-curl http://127.0.0.1:8010/infer-api/health
+curl http://127.0.0.1:8110/infer-api/health
 ```
 
 返回：
@@ -235,7 +235,7 @@ Browser
   -> Nginx :80 / :443
     -> Frontend 静态页面
     -> /api/* 反代到 FastAPI backend
-      -> FastAPI backend :8010
+      -> FastAPI backend :8110
         -> vLLM :8000
           -> Qwen3.5-9B
 ```
@@ -419,7 +419,7 @@ OPENAI_BASE_URL=http://127.0.0.1:8000/v1
 OPENAI_API_KEY=EMPTY
 OPENAI_MODEL=qwen35-9b
 BACKEND_HOST=127.0.0.1
-BACKEND_PORT=8010
+BACKEND_PORT=8110
 ```
 
 #### 5.7.4 创建 `app.py`
@@ -504,17 +504,17 @@ def chat(body: ChatRequest) -> dict[str, Any]:
 source /srv/medical/.venv/bin/activate
 cd /srv/medical/backend
 pip install -r requirements.txt
-uvicorn app:app --host 127.0.0.1 --port 8010
+uvicorn app:app --host 127.0.0.1 --port 8110
 ```
 
 #### 5.7.6 验证后端
 
 ```bash
-curl -s http://127.0.0.1:8010/api/health
+curl -s http://127.0.0.1:8110/api/health
 
-curl -s http://127.0.0.1:8010/api/models
+curl -s http://127.0.0.1:8110/api/models
 
-curl -s http://127.0.0.1:8010/api/chat \
+curl -s http://127.0.0.1:8110/api/chat \
   -H "Content-Type: application/json" \
   -d '{
     "message": "请用三句话介绍医学影像 AI 的应用场景",
@@ -547,7 +547,7 @@ VITE_API_BASE=/api
 开发时也可创建 `.env.development`：
 
 ```bash
-VITE_API_BASE=http://127.0.0.1:8010/api
+VITE_API_BASE=http://127.0.0.1:8110/api
 ```
 
 #### 5.8.3 替换 `src/App.tsx`
@@ -683,7 +683,7 @@ server {
     }
 
     location /api/ {
-        proxy_pass http://127.0.0.1:8010/api/;
+        proxy_pass http://127.0.0.1:8110/api/;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -750,7 +750,7 @@ After=network.target vllm-qwen35.service
 Type=simple
 WorkingDirectory=/srv/medical/backend
 EnvironmentFile=/srv/medical/backend/.env
-ExecStart=/srv/medical/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8010
+ExecStart=/srv/medical/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8110
 Restart=always
 RestartSec=5
 
@@ -784,13 +784,13 @@ curl -s http://127.0.0.1:8000/v1/models
 2. 后端健康检查正常：
 
 ```bash
-curl -s http://127.0.0.1:8010/api/health
+curl -s http://127.0.0.1:8110/api/health
 ```
 
 3. 后端聊天接口正常：
 
 ```bash
-curl -s http://127.0.0.1:8010/api/chat \
+curl -s http://127.0.0.1:8110/api/chat \
   -H "Content-Type: application/json" \
   -d '{"message":"你好，请做个自我介绍"}'
 ```
@@ -924,15 +924,15 @@ EOF
 
 重点检查：
 
-- 后端 `8010` 是否正常
+- 后端 `8110` 是否正常
 - 前端的 `VITE_API_BASE` 是否配置正确
-- Nginx 是否把 `/api/` 正确代理到 `8010`
+- Nginx 是否把 `/api/` 正确代理到 `8110`
 
 ### 8.3 前端打开报跨域
 
 开发环境：
 
-- 前端直接连 `8010` 时，要检查 CORS
+- 前端直接连 `8110` 时，要检查 CORS
 
 生产环境：
 

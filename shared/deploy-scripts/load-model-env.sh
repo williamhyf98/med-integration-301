@@ -67,4 +67,11 @@ export LLM_API_BASE="${LLM_API_BASE:-$DIALOGUE_MODEL_API_BASE}"
 export LLM_MODEL_NAME="${LLM_MODEL_NAME:-$DIALOGUE_MODEL_ID}"
 export LLM_API_KEY="${LLM_API_KEY:-$VLLM_API_KEY}"
 
+# War-trauma RAG (dialogue). Paths must come from env — no absolute defaults in code.
+export WAR_TRAUMA_RAG_DIR="${WAR_TRAUMA_RAG_DIR:-/local_data/medical/Med-Rag/UltraRAG}"
+export WAR_TRAUMA_EMB_BASE="${WAR_TRAUMA_EMB_BASE:-http://127.0.0.1:65507/v1}"
+export WAR_TRAUMA_EMB_MODEL="${WAR_TRAUMA_EMB_MODEL:-qwen3-vl-embedding}"
+export WAR_TRAUMA_TOP_K="${WAR_TRAUMA_TOP_K:-3}"
+export WAR_TRAUMA_MIN_SCORE="${WAR_TRAUMA_MIN_SCORE:-0.75}"
+
 unset _default_name _default_base _default_id

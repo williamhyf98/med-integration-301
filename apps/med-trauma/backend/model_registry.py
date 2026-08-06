@@ -8,9 +8,18 @@ from pathlib import Path
 
 from llm_client import LLMConfig
 
-_SHARED_PYTHON = Path(__file__).resolve().parents[3] / "shared" / "python"
-if str(_SHARED_PYTHON) not in sys.path:
-    sys.path.insert(0, str(_SHARED_PYTHON))
+_HERE = Path(__file__).resolve().parent
+# 301: apps/med-trauma/backend -> repo/shared/python
+# offline: app/trauma-backend -> <pkg>/shared/python
+for _candidate in (
+    _HERE.parents[3] / "shared" / "python",
+    _HERE.parents[2] / "shared" / "python",
+):
+    if _candidate.is_dir():
+        _path = str(_candidate)
+        if _path not in sys.path:
+            sys.path.insert(0, _path)
+        break
 
 from dialogue_model_registry import (  # noqa: E402
     default_model_name,

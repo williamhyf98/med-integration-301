@@ -117,6 +117,8 @@ function SystemConfigDrawer({
   onRestoreDefaults,
   enableThink,
   onEnableThinkChange,
+  enableRag = false,
+  onEnableRagChange,
   useSystemPrompt,
   onUseSystemPromptChange,
   taskModes = [],
@@ -422,6 +424,16 @@ function SystemConfigDrawer({
               checked={supportsThink && enableThink}
               disabled={!supportsThink}
               onChange={onEnableThinkChange}
+            />
+          </Space>
+          <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+            <div>
+              <Text strong>RAG 模式</Text>
+              <div><Text type="secondary">开启后对话会检索战创伤教材并注入证据</Text></div>
+            </div>
+            <Switch
+              checked={!!enableRag}
+              onChange={onEnableRagChange}
             />
           </Space>
           <Space style={{ width: '100%', justifyContent: 'space-between' }}>

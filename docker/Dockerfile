@@ -11,5 +11,5 @@ COPY shared /app/shared
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-EXPOSE 8010 5140
+EXPOSE 8110 5140
 ENTRYPOINT ["/entrypoint.sh"]

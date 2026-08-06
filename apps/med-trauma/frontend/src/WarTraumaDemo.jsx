@@ -82,7 +82,7 @@ function openMedMasApp() {
     return;
   }
   const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '3080';
+  const onGateway = !port || port === '80' || port === '443' || port === '4080';
   const target = onGateway
     ? '/med-mas/'
     : `${protocol}//${hostname}:5142/med-mas/`;
