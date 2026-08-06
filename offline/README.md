@@ -11,7 +11,7 @@
 - 目标机已安装并启动：
   - **生成模型** vLLM（默认 `G9-V-Med`）
   - **RAG embedding** 服务（默认 `qwen3-vl-embedding`，OpenAI 兼容 `/v1`）
-- 防火墙允许访问网关端口（默认 `4080`）。
+- 防火墙允许访问网关端口（默认 `3080`）。
 
 应用包不包含 vLLM、生成模型权重、embedding 模型权重。
 
@@ -25,9 +25,9 @@ cp config/config.env.example config/config.env
 编辑 `config/config.env`（端口、模型、embedding 均可改）：
 
 ```bash
-GATEWAY_PORT=4080
-DIALOGUE_PORT=8110
-TRAUMA_PORT=8111
+GATEWAY_PORT=3080
+DIALOGUE_PORT=8010
+TRAUMA_PORT=8011
 
 LLM_API_BASE=http://127.0.0.1:8030/v1
 LLM_MODEL_ID=G9-V-Med
@@ -58,8 +58,8 @@ SKIP_LLM_CHECK=1 SKIP_RAG_CHECK=1 bash scripts/start.sh
 
 访问地址：
 
-- `http://<目标机IP>:4080/dialogue/`
-- `http://<目标机IP>:4080/med-trauma/`
+- `http://<目标机IP>:3080/dialogue/`
+- `http://<目标机IP>:3080/med-trauma/`
 
 在 dialogue 系统配置中打开 **RAG 模式** 后，对话会检索战创伤教材并回指来源。
 
@@ -69,9 +69,9 @@ SKIP_LLM_CHECK=1 SKIP_RAG_CHECK=1 bash scripts/start.sh
 
 | 参数 | 默认 | 说明 |
 |------|------|------|
-| `GATEWAY_PORT` | `4080` | 浏览器入口 |
-| `DIALOGUE_PORT` | `8110` | dialogue 后端 |
-| `TRAUMA_PORT` | `8111` | trauma 后端 |
+| `GATEWAY_PORT` | `3080` | 浏览器入口 |
+| `DIALOGUE_PORT` | `8010` | dialogue 后端 |
+| `TRAUMA_PORT` | `8011` | trauma 后端 |
 | `LLM_API_BASE` | 构建时占位 | 生成模型 API，须以 `/v1` 结尾 |
 | `LLM_MODEL_ID` | `G9-V-Med` | 须与 `/v1/models` 一致 |
 | `LLM_DISPLAY_NAME` | `G9-V-Med` | dialogue 显示名 |
@@ -116,6 +116,7 @@ FORCE=1 bash offline/assemble.sh
 ```
 
 默认输出 `/local_data/huojianfan/med-integration-offline`。
+也允许 `OUTPUT=.../med-integration-offline-301`（301 同步线交付名）。
 可选：`RAG_SOURCE=/path/to/UltraRAG`、`OUTPUT=...`、`NODE_SOURCE=...`、`REUSE_NODE_RUNTIME=...`、`REUSE_PYTHON_RUNTIME=...`。
 
 ## 解压路径与构建机不同

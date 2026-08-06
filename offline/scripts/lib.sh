@@ -19,9 +19,9 @@ load_config() {
   source "$config"
   set +a
 
-  : "${GATEWAY_PORT:=4080}"
-  : "${DIALOGUE_PORT:=8110}"
-  : "${TRAUMA_PORT:=8111}"
+  : "${GATEWAY_PORT:=3080}"
+  : "${DIALOGUE_PORT:=8010}"
+  : "${TRAUMA_PORT:=8011}"
   : "${LLM_API_BASE:?必须填写 LLM_API_BASE}"
   : "${LLM_MODEL_ID:?必须填写 LLM_MODEL_ID}"
   : "${LLM_DISPLAY_NAME:=$LLM_MODEL_ID}"

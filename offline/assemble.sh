@@ -20,10 +20,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-[[ "$(basename "$OUTPUT")" == "med-integration-offline" ]] || {
-  echo "为避免误删，OUTPUT 目录名必须是 med-integration-offline" >&2
-  exit 1
-}
+OUTPUT_NAME="$(basename "$OUTPUT")"
+case "$OUTPUT_NAME" in
+  med-integration-offline|med-integration-offline-301) ;;
+  *)
+    echo "为避免误删，OUTPUT 目录名必须是 med-integration-offline 或 med-integration-offline-301" >&2
+    exit 1
+    ;;
+esac
 [[ -x "$NODE_SOURCE/bin/node" && -x "$NODE_SOURCE/bin/npm" ]] || {
   echo "Node runtime 不完整：$NODE_SOURCE" >&2
   exit 1
@@ -144,7 +148,7 @@ fi
 echo "[7/8] 写入版本与权限..."
 git_rev="$(git -C "$SOURCE_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 cat >"$STAGE/VERSION" <<EOF
-name=med-integration-offline
+name=$OUTPUT_NAME
 built_at=$(date -Iseconds)
 source_git=$git_rev
 platform=$(uname -m)
