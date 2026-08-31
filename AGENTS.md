@@ -27,6 +27,6 @@
 - 战创伤演示在 `apps/med-trauma`（旁路 :5141/:8111，URL base `/med-trauma/`）；侧栏跳转，不合并进 dialogue React
 - 多源输入在 `apps/med-mas`（旁路 :5142/:8112，URL base `/med-mas/`，API `/api/med-mas`）；侧栏「多源输入」跳转；顶栏「返回对话助手」
 - 战创伤 RAG：系统配置可开关「RAG 模式」；语料/向量路径与阈值见根目录 `.env.example` 的 `WAR_TRAUMA_*`（默认 `WAR_TRAUMA_MIN_SCORE=0.75`）
-- 默认端口：网关非 root 回落 `4080`；dialogue/trauma/mas 后端 `8110/8111/8112`
+- 默认端口：网关非 root 回落 `4080`；dialogue/trauma/mas 后端 `8110/8111/8112`（均可在根 `.env` 改）
 - `zcs` 目前仅为占位目录；Docker compose 中 med-mas 仅预留 upstream
 - 进度文档在 `apps/dialogue/docs/`（todo / changelog / 实验记录）

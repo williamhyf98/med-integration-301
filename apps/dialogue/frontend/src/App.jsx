@@ -73,7 +73,22 @@ const STABLE_DEMO = String(import.meta.env.VITE_STABLE_DEMO || '').toLowerCase()
 // 稳定版保留的任务白名单
 const STABLE_TASK_IDS = ['general', 'war_trauma_diag'];
 
-/** 战创伤演示入口。网关同域用 /med-trauma/；直连 dialogue Vite(:5140) 时改跳 trauma Vite(:5141) */
+const DIALOGUE_FE_PORT = String(import.meta.env.VITE_DIALOGUE_FE_PORT || '5140');
+const TRAUMA_FE_PORT = String(import.meta.env.VITE_TRAUMA_FE_PORT || '5141');
+const MED_MAS_FE_PORT = String(import.meta.env.VITE_MED_MAS_FE_PORT || '5142');
+
+/**
+ * 是否直连 Vite 开发前端。网关端口可任意配置（GATEWAY_PORT），不能靠端口白名单判断网关；
+ * 开发态经网关访问时页面同样是 dev 构建，只看 import.meta.env.DEV 会误判。
+ * 仅当当前浏览器端口等于本次启动配置的三个前端端口之一时才跨端口。
+ */
+function onViteDevServer() {
+  if (!import.meta.env.DEV) return false;
+  const port = window.location.port;
+  return port === DIALOGUE_FE_PORT || port === TRAUMA_FE_PORT || port === MED_MAS_FE_PORT;
+}
+
+/** 战创伤演示入口。网关同域用 /med-trauma/；仅 Vite 开发前端直连时改跳 trauma Vite */
 const WAR_TRAUMA_APP_URL = (import.meta.env.VITE_WAR_TRAUMA_APP_URL && String(import.meta.env.VITE_WAR_TRAUMA_APP_URL).trim())
   ? String(import.meta.env.VITE_WAR_TRAUMA_APP_URL).trim()
   : '';
@@ -83,16 +98,14 @@ function openWarTraumaApp() {
     window.location.assign(WAR_TRAUMA_APP_URL);
     return;
   }
-  const { protocol, hostname, port } = window.location;
-  // :80/:443/:4080（Node 网关回退）走同域路径；:5140 直连对话前端时必须跨到 :5141
-  const onGateway = !port || port === '80' || port === '443' || port === '4080';
-  const target = onGateway
-    ? '/med-trauma/'
-    : `${protocol}//${hostname}:5141/med-trauma/`;
+  const { protocol, hostname } = window.location;
+  const target = onViteDevServer()
+    ? `${protocol}//${hostname}:${TRAUMA_FE_PORT}/med-trauma/`
+    : '/med-trauma/';
   window.location.assign(target);
 }
 
-/** 多源输入辅助诊疗（med-mas）。网关同域 /med-mas/；直连 dialogue 时跳 :5142 */
+/** 多源输入辅助诊疗（med-mas）。网关同域 /med-mas/；Vite 开发前端直连时跳 mas 前端端口 */
 function openMedMasApp() {
   if (!ENABLE_MED_MAS) return;
   const configured = (import.meta.env.VITE_MED_MAS_APP_URL && String(import.meta.env.VITE_MED_MAS_APP_URL).trim())
@@ -102,11 +115,10 @@ function openMedMasApp() {
     window.location.assign(configured);
     return;
   }
-  const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '4080';
-  const target = onGateway
-    ? '/med-mas/'
-    : `${protocol}//${hostname}:5142/med-mas/`;
+  const { protocol, hostname } = window.location;
+  const target = onViteDevServer()
+    ? `${protocol}//${hostname}:${MED_MAS_FE_PORT}/med-mas/`
+    : '/med-mas/';
   window.location.assign(target);
 }
 

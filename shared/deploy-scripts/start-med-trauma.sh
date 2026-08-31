@@ -32,7 +32,7 @@ tmux send-keys -t "$SESSION:trauma-backend" \
 tmux send-keys -t "$SESSION:trauma-frontend" C-c 2>/dev/null || true
 sleep 1
 tmux send-keys -t "$SESSION:trauma-frontend" \
-  "export PATH=\"/home/huojianfan/miniconda3/bin:\$PATH\" && cd \"$APP_DIR\" && bash start-dev.sh" C-m
+  "export PATH=\"/home/huojianfan/miniconda3/bin:\$PATH\" && export REPO_ROOT=\"$REPO_ROOT\" && cd \"$APP_DIR\" && bash start-dev.sh" C-m
 
 echo "Med-trauma started in tmux session '$SESSION'"
 echo "  Backend:  http://127.0.0.1:${BACKEND_PORT}/docs"

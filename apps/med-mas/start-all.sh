@@ -4,13 +4,19 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
+REPO_ROOT="${REPO_ROOT:-$(cd "$ROOT/../.." && pwd)}"
+if [[ -f "$REPO_ROOT/shared/deploy-scripts/load-model-env.sh" ]]; then
+  # shellcheck disable=SC1091
+  source "$REPO_ROOT/shared/deploy-scripts/load-model-env.sh"
+fi
+
 SESSION="${MED_MAS_SESSION:-med-mas}"
 BACKEND_PORT="${MED_MAS_API_PORT:-8112}"
 FRONTEND_PORT="${MED_MAS_FRONTEND_PORT:-5142}"
 
 # Prefer project conda env, then common locations
-if [[ -x /ultrafast_share/huojianfan/conda/envs/med-mas/bin/python ]]; then
-  export PATH="/ultrafast_share/huojianfan/conda/envs/med-mas/bin:${PATH:-}"
+if [[ -x /ultrafast_share/chenchi_group/huojianfan/conda/envs/med-mas/bin/python ]]; then
+  export PATH="/ultrafast_share/chenchi_group/huojianfan/conda/envs/med-mas/bin:${PATH:-}"
 elif [[ -x /home/huojianfan/miniconda3/bin/python ]]; then
   export PATH="/home/huojianfan/miniconda3/bin:${PATH:-}"
 fi
@@ -28,12 +34,12 @@ done
 tmux send-keys -t "$SESSION:mas-backend" C-c 2>/dev/null || true
 sleep 1
 tmux send-keys -t "$SESSION:mas-backend" \
-  "export REPO_ROOT=\"${REPO_ROOT:-$(cd \"$ROOT/../..\" && pwd)}\" && cd \"$ROOT\" && bash start-backend.sh" C-m
+  "export REPO_ROOT=\"${REPO_ROOT}\" && cd \"$ROOT\" && bash start-backend.sh" C-m
 
 tmux send-keys -t "$SESSION:mas-frontend" C-c 2>/dev/null || true
 sleep 1
 tmux send-keys -t "$SESSION:mas-frontend" \
-  "cd \"$ROOT\" && bash start-dev.sh" C-m
+  "export REPO_ROOT=\"${REPO_ROOT}\" && cd \"$ROOT\" && bash start-dev.sh" C-m
 
 echo "Med-mas started in tmux session '$SESSION'"
 echo "  Backend:  http://127.0.0.1:${BACKEND_PORT}/docs"

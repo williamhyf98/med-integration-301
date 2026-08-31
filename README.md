@@ -27,10 +27,10 @@ bash stop-all.sh
 
 | 选项 | 说明 |
 |------|------|
-| `GATEWAY_PORT=4080 bash start-all.sh` | 指定网关端口（无 root 绑 80 时常用） |
+| `GATEWAY_PORT=5080 bash start-all.sh` | 覆盖 `.env` 里的网关端口 |
 | `SKIP_GATEWAY=1 bash start-all.sh` | 只起子系统，不起网关 |
 
-统一入口（网关端口为 `<gw>`，默认尝试 `80`，无权限回落 `4080`）：
+统一入口（网关端口为 `<gw>`，默认尝试 `80`，无权限回落 `4080`；也可在根目录 `.env` 里设 `GATEWAY_PORT`）：
 
 - 对话：`http://<host>:<gw>/dialogue/`
 - 战创伤：`http://<host>:<gw>/med-trauma/`
@@ -39,9 +39,9 @@ bash stop-all.sh
 ### 只起单个子系统
 
 ```bash
-bash start.sh                  # dialogue（前端 :5140 / 后端 :8110）
-bash start-med-trauma.sh       # med-trauma（:5141 / :8111）
-bash start-med-mas.sh          # med-mas（:5142 / :8112）
+bash start.sh                  # dialogue（默认前端 :5140 / 后端 :8110）
+bash start-med-trauma.sh       # med-trauma（默认 :5141 / :8111）
+bash start-med-mas.sh          # med-mas（默认 :5142 / :8112）
 
 # dialogue 启动时顺带拉起旁路应用
 START_MED_TRAUMA=1 bash start.sh
@@ -70,13 +70,16 @@ bash start-gateway.sh
 
 ## 端口与路由
 
-进程默认只监听本机；对外由网关转发。
+进程默认只监听本机；对外由网关转发。默认端口如下，**全部可在仓库根 `.env` 改**（改完 `bash stop-all.sh && bash start-all.sh`）。命令行 `GATEWAY_PORT=...` 等会覆盖 `.env`。
 
 | 服务 | 前端 | 后端 API |
 |------|------|----------|
-| dialogue | `:5140` → `/dialogue/` | `:8110` → `/api/dialogue/` |
-| med-trauma | `:5141` → `/med-trauma/` | `:8111` → `/api/med-trauma/` |
-| med-mas | `:5142` → `/med-mas/` | `:8112` → `/api/med-mas/` |
+| dialogue | `DIALOGUE_FRONTEND_PORT`（默认 5140）→ `/dialogue/` | `DIALOGUE_BACKEND_PORT`（默认 8110）→ `/api/dialogue/` |
+| med-trauma | `MED_TRAUMA_FRONTEND_PORT`（默认 5141）→ `/med-trauma/` | `MED_TRAUMA_API_PORT`（默认 8111）→ `/api/med-trauma/` |
+| med-mas | `MED_MAS_FRONTEND_PORT`（默认 5142）→ `/med-mas/` | `MED_MAS_API_PORT`（默认 8112）→ `/api/med-mas/` |
+| 网关 | `GATEWAY_PORT`（不填：非 root 4080 / root 80） | — |
+
+端口被占用时请改 `.env` 再启动；Vite 开了 `strictPort`，不会自动换口（避免和网关配置脱节）。若走系统 Nginx，还需同步改 `deploy/nginx/med-integration-301.conf`。
 
 网关非 root 默认回落 **`:4080`**。
 
@@ -167,7 +170,7 @@ med-integration-301/
 | dialogue | 环境变量 / `deploy_demo.sh` 默认远程 122B |
 | med-trauma | `apps/med-trauma/backend/.env` |
 | med-mas | `apps/med-mas/.env` |
-| 网关 | `GATEWAY_PORT`；或 `deploy/nginx/med-integration-301.conf` |
+| 网关 / 全栈端口 | 根目录 `.env`（`GATEWAY_PORT`、`DIALOGUE_*`、`MED_TRAUMA_*`、`MED_MAS_*`）；或 `deploy/nginx/med-integration-301.conf` |
 
 侧栏跳转可用前端环境变量覆盖（按各 app 的 Vite 约定），例如 trauma / mas 的对外 URL。
 

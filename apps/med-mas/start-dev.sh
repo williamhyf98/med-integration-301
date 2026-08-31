@@ -3,6 +3,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT/frontend"
 
+REPO_ROOT="${REPO_ROOT:-$(cd "$ROOT/../.." && pwd)}"
+if [[ -f "$REPO_ROOT/shared/deploy-scripts/load-model-env.sh" ]]; then
+  # shellcheck disable=SC1091
+  source "$REPO_ROOT/shared/deploy-scripts/load-model-env.sh"
+fi
+
 PORT="${MED_MAS_FRONTEND_PORT:-5142}"
 
 # Prefer node22 if present (med-mas standalone often needs Node 18+)
@@ -24,4 +30,4 @@ if [[ ! -d node_modules/vite ]]; then
 fi
 
 echo "使用 $($NODE -v) 启动 med-mas 前端 → http://localhost:${PORT}/med-mas/"
-exec "$NODE" node_modules/vite/bin/vite.js --host 0.0.0.0 --port "$PORT"
+exec "$NODE" node_modules/vite/bin/vite.js --host 0.0.0.0 --port "$PORT" --strictPort

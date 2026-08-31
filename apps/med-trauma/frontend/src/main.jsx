@@ -6,10 +6,11 @@ import ErrorBoundary from './components/ErrorBoundary'
 import { ImageLightboxProvider } from './components/ImageLightbox'
 import WarTraumaDemo from './WarTraumaDemo.jsx'
 import { normalizeAppPath } from './warTrauma/viewRoute'
+import { onViteDevServer, viteSiblingUrl, DIALOGUE_FE_PORT } from './appNav'
 
 normalizeAppPath()
 
-/** 返回对话助手。网关同域用 /dialogue/；直连 trauma Vite(:5141) 时改跳 dialogue Vite(:5140) */
+/** 返回对话助手。网关同域用 /dialogue/；直连 trauma Vite 时改跳 dialogue 前端端口 */
 function openDialogueApp() {
   const override = (import.meta.env.VITE_DIALOGUE_APP_URL && String(import.meta.env.VITE_DIALOGUE_APP_URL).trim())
     ? String(import.meta.env.VITE_DIALOGUE_APP_URL).trim()
@@ -18,11 +19,9 @@ function openDialogueApp() {
     window.location.assign(override);
     return;
   }
-  const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '4080';
-  const target = onGateway
-    ? '/dialogue/'
-    : `${protocol}//${hostname}:5140/dialogue/`;
+  const target = onViteDevServer()
+    ? viteSiblingUrl(DIALOGUE_FE_PORT, '/dialogue/')
+    : '/dialogue/';
   window.location.assign(target);
 }
 

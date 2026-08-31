@@ -9,7 +9,22 @@ import DiagnosisWorkspace from './DiagnosisWorkspace.jsx';
 import AppChromeSidebar from './components/AppChromeSidebar.jsx';
 import useThemePreference from './hooks/useThemePreference.js';
 
-/** 网关同域 /dialogue/；直连 med-mas :5142 时跳 :5140 */
+const DIALOGUE_FE_PORT = String(import.meta.env.VITE_DIALOGUE_FE_PORT || '5140');
+const TRAUMA_FE_PORT = String(import.meta.env.VITE_TRAUMA_FE_PORT || '5141');
+const MED_MAS_FE_PORT = String(import.meta.env.VITE_MED_MAS_FE_PORT || '5142');
+
+/**
+ * 是否直连 Vite 开发前端。网关端口可任意配置（GATEWAY_PORT），不能靠端口白名单判断网关；
+ * 开发态经网关访问时页面同样是 dev 构建，只看 import.meta.env.DEV 会误判。
+ * 仅当当前浏览器端口等于本次启动配置的三个前端端口之一时才跨端口。
+ */
+function onViteDevServer() {
+  if (!import.meta.env.DEV) return false;
+  const port = window.location.port;
+  return port === DIALOGUE_FE_PORT || port === TRAUMA_FE_PORT || port === MED_MAS_FE_PORT;
+}
+
+/** 网关同域 /dialogue/；Vite 开发前端直连时跳 dialogue 前端端口 */
 function openDialogueApp() {
   const override = (import.meta.env.VITE_DIALOGUE_APP_URL && String(import.meta.env.VITE_DIALOGUE_APP_URL).trim())
     ? String(import.meta.env.VITE_DIALOGUE_APP_URL).trim()
@@ -18,15 +33,14 @@ function openDialogueApp() {
     window.location.assign(override);
     return;
   }
-  const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '4080';
-  const target = onGateway
-    ? '/dialogue/'
-    : `${protocol}//${hostname}:5140/dialogue/`;
+  const { protocol, hostname } = window.location;
+  const target = onViteDevServer()
+    ? `${protocol}//${hostname}:${DIALOGUE_FE_PORT}/dialogue/`
+    : '/dialogue/';
   window.location.assign(target);
 }
 
-/** 网关同域 /med-trauma/；直连时跳 :5141 */
+/** 网关同域 /med-trauma/；Vite 开发前端直连时跳 trauma 前端端口 */
 function openWarTraumaApp() {
   const override = (import.meta.env.VITE_WAR_TRAUMA_APP_URL && String(import.meta.env.VITE_WAR_TRAUMA_APP_URL).trim())
     ? String(import.meta.env.VITE_WAR_TRAUMA_APP_URL).trim()
@@ -35,11 +49,10 @@ function openWarTraumaApp() {
     window.location.assign(override);
     return;
   }
-  const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '4080';
-  const target = onGateway
-    ? '/med-trauma/'
-    : `${protocol}//${hostname}:5141/med-trauma/`;
+  const { protocol, hostname } = window.location;
+  const target = onViteDevServer()
+    ? `${protocol}//${hostname}:${TRAUMA_FE_PORT}/med-trauma/`
+    : '/med-trauma/';
   window.location.assign(target);
 }
 

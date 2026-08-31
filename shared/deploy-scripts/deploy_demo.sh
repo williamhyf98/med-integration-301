@@ -81,7 +81,7 @@ echo "--- Start frontend ---" >> "$REPORT"
 tmux send-keys -t "$SESSION:frontend" C-c 2>/dev/null || true
 sleep 1
 tmux send-keys -t "$SESSION:frontend" \
-  "export PATH=\"/home/huojianfan/miniconda3/bin:$ENV_BIN_DIR:\$PATH\" && cd \"$FRONTEND_DIR\" && npm run dev -- --host 0.0.0.0 --port $FRONTEND_PORT" C-m
+  "export PATH=\"/home/huojianfan/miniconda3/bin:$ENV_BIN_DIR:\$PATH\" && export REPO_ROOT=\"$REPO_ROOT\" && source \"$REPO_ROOT/shared/deploy-scripts/load-model-env.sh\" && cd \"$FRONTEND_DIR\" && npm run dev -- --host 0.0.0.0 --port \$DIALOGUE_FRONTEND_PORT --strictPort" C-m
 sleep 8
 
 echo "" >> "$REPORT"

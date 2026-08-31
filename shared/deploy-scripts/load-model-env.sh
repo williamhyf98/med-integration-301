@@ -74,4 +74,32 @@ export WAR_TRAUMA_EMB_MODEL="${WAR_TRAUMA_EMB_MODEL:-qwen3-vl-embedding}"
 export WAR_TRAUMA_TOP_K="${WAR_TRAUMA_TOP_K:-3}"
 export WAR_TRAUMA_MIN_SCORE="${WAR_TRAUMA_MIN_SCORE:-0.75}"
 
+# ------------------------------------------------------------
+# 端口（命令行 export > 根目录 .env > 下列默认）
+# GATEWAY_PORT 留空时：start-all / start-gateway 按「非 root 4080 / root 80」处理。
+# ------------------------------------------------------------
+export DIALOGUE_FRONTEND_PORT="${DIALOGUE_FRONTEND_PORT:-${FRONTEND_PORT:-5140}}"
+export DIALOGUE_BACKEND_PORT="${DIALOGUE_BACKEND_PORT:-${SERVE_PORT:-8110}}"
+export MED_TRAUMA_FRONTEND_PORT="${MED_TRAUMA_FRONTEND_PORT:-5141}"
+export MED_TRAUMA_API_PORT="${MED_TRAUMA_API_PORT:-${API_PORT:-8111}}"
+export MED_MAS_FRONTEND_PORT="${MED_MAS_FRONTEND_PORT:-5142}"
+export MED_MAS_API_PORT="${MED_MAS_API_PORT:-${APP_PORT:-8112}}"
+
+# 旧脚本别名与网关 upstream
+export FRONTEND_PORT="$DIALOGUE_FRONTEND_PORT"
+export SERVE_PORT="$DIALOGUE_BACKEND_PORT"
+export APP_PORT="$MED_MAS_API_PORT"
+export DIALOGUE_FE="${DIALOGUE_FE:-127.0.0.1:${DIALOGUE_FRONTEND_PORT}}"
+export DIALOGUE_BE="${DIALOGUE_BE:-127.0.0.1:${DIALOGUE_BACKEND_PORT}}"
+export TRAUMA_FE="${TRAUMA_FE:-127.0.0.1:${MED_TRAUMA_FRONTEND_PORT}}"
+export TRAUMA_BE="${TRAUMA_BE:-127.0.0.1:${MED_TRAUMA_API_PORT}}"
+export MED_MAS_FE="${MED_MAS_FE:-127.0.0.1:${MED_MAS_FRONTEND_PORT}}"
+export MED_MAS_BE="${MED_MAS_BE:-127.0.0.1:${MED_MAS_API_PORT}}"
+
+# 开发前端跨应用跳转（Vite 会打进 import.meta.env）
+export VITE_DIALOGUE_FE_PORT="$DIALOGUE_FRONTEND_PORT"
+export VITE_TRAUMA_FE_PORT="$MED_TRAUMA_FRONTEND_PORT"
+export VITE_MED_MAS_FE_PORT="$MED_MAS_FRONTEND_PORT"
+export VITE_BACKEND_TARGET="${VITE_BACKEND_TARGET:-http://127.0.0.1:${MED_MAS_API_PORT}}"
+
 unset _default_name _default_base _default_id

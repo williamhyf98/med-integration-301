@@ -33,6 +33,10 @@ function serveWarTraumaAssets() {
   }
 }
 
+const fePort = Number(process.env.DIALOGUE_FRONTEND_PORT || process.env.FRONTEND_PORT || 5140)
+const bePort = Number(process.env.DIALOGUE_BACKEND_PORT || process.env.SERVE_PORT || 8110)
+const beTarget = `http://127.0.0.1:${bePort}`
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), serveWarTraumaAssets()],
@@ -41,16 +45,17 @@ export default defineConfig({
     // Allow access via gateway Host header
     allowedHosts: true,
     host: '0.0.0.0',
-    port: 5140,
+    port: fePort,
+    strictPort: true,
     proxy: {
       '/api/dialogue': {
-        target: 'http://127.0.0.1:8110',
+        target: beTarget,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/dialogue/, ''),
       },
       // backward-compatible direct /api when not behind gateway
       '/api': {
-        target: 'http://127.0.0.1:8110',
+        target: beTarget,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },

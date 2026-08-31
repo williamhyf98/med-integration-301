@@ -3,6 +3,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT/frontend"
 
+REPO_ROOT="${REPO_ROOT:-$(cd "$ROOT/../.." && pwd)}"
+if [[ -f "$REPO_ROOT/shared/deploy-scripts/load-model-env.sh" ]]; then
+  # shellcheck disable=SC1091
+  source "$REPO_ROOT/shared/deploy-scripts/load-model-env.sh"
+fi
+
 PORT="${MED_TRAUMA_FRONTEND_PORT:-5141}"
 export PATH="/home/huojianfan/miniconda3/bin:${PATH:-}"
 
@@ -17,5 +23,5 @@ if [[ ! -d node_modules/vite ]]; then
   npm ci --no-fund --no-audit
 fi
 
-echo "使用 $($NODE -v) 启动战创伤前端 → http://localhost:${PORT}/"
-exec "$NODE" node_modules/vite/bin/vite.js --host 0.0.0.0 --port "$PORT"
+echo "使用 $($NODE -v) 启动战创伤前端 → http://localhost:${PORT}/med-trauma/"
+exec "$NODE" node_modules/vite/bin/vite.js --host 0.0.0.0 --port "$PORT" --strictPort

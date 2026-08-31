@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # 一键启动 med-integration-301 全栈：
-#   dialogue (:5140/:8110) + med-trauma (:5141/:8111) + med-mas (:5142/:8112) + gateway (:80 或 :4080)
+#   dialogue + med-trauma + med-mas + gateway
+# 端口见仓库根 .env（DIALOGUE_* / MED_TRAUMA_* / MED_MAS_* / GATEWAY_PORT）
 #
 # 用法：
 #   bash start-all.sh
-#   GATEWAY_PORT=4080 bash start-all.sh    # 指定网关端口
+#   GATEWAY_PORT=5080 bash start-all.sh    # 覆盖 .env 里的网关端口
 #   SKIP_GATEWAY=1 bash start-all.sh       # 只起子系统，不起网关
 set -euo pipefail
 
@@ -47,12 +48,12 @@ START_MED_TRAUMA=1 START_MED_MAS=1 bash "$SCRIPT_DIR/start.sh"
 echo ""
 echo "等待端口就绪…"
 ok=0
-wait_port 8110 "dialogue-be" 45 && ok=$((ok + 1)) || true
-wait_port 5140 "dialogue-fe" 45 && ok=$((ok + 1)) || true
-wait_port 8111 "trauma-be" 45 && ok=$((ok + 1)) || true
-wait_port 5141 "trauma-fe" 45 && ok=$((ok + 1)) || true
-wait_port 8112 "med-mas-be" 45 && ok=$((ok + 1)) || true
-wait_port 5142 "med-mas-fe" 45 && ok=$((ok + 1)) || true
+wait_port "$DIALOGUE_BACKEND_PORT" "dialogue-be" 45 && ok=$((ok + 1)) || true
+wait_port "$DIALOGUE_FRONTEND_PORT" "dialogue-fe" 45 && ok=$((ok + 1)) || true
+wait_port "$MED_TRAUMA_API_PORT" "trauma-be" 45 && ok=$((ok + 1)) || true
+wait_port "$MED_TRAUMA_FRONTEND_PORT" "trauma-fe" 45 && ok=$((ok + 1)) || true
+wait_port "$MED_MAS_API_PORT" "med-mas-be" 45 && ok=$((ok + 1)) || true
+wait_port "$MED_MAS_FRONTEND_PORT" "med-mas-fe" 45 && ok=$((ok + 1)) || true
 echo "  子系统就绪 ${ok}/6"
 
 # 2) 统一网关
@@ -147,14 +148,8 @@ else
   fi
 fi
 
-# 摘要用实际监听端口（优先 4080 / 80 上的网关）
+# 摘要用本次实际选定的网关端口
 GW_PORT="${GATEWAY_PORT:-4080}"
-if ss -ltn 2>/dev/null | grep -qE ':4080[[:space:]]'; then
-  GW_PORT=4080
-elif ss -ltn 2>/dev/null | grep -qE ':80[[:space:]]' \
-  && pgrep -f "$REPO_ROOT/shared/gateway/server.mjs" >/dev/null 2>&1; then
-  GW_PORT=80
-fi
 HOST_HINT="${HOST_HINT:-127.0.0.1}"
 
 echo ""
@@ -167,9 +162,9 @@ echo "  http://${HOST_HINT}:${GW_PORT}/med-trauma/"
 echo "  http://${HOST_HINT}:${GW_PORT}/med-mas/"
 echo ""
 echo "直连端口："
-echo "  dialogue  FE :5140  BE :8110"
-echo "  trauma    FE :5141  BE :8111"
-echo "  med-mas   FE :5142  BE :8112"
+echo "  dialogue  FE :${DIALOGUE_FRONTEND_PORT}  BE :${DIALOGUE_BACKEND_PORT}"
+echo "  trauma    FE :${MED_TRAUMA_FRONTEND_PORT}  BE :${MED_TRAUMA_API_PORT}"
+echo "  med-mas   FE :${MED_MAS_FRONTEND_PORT}  BE :${MED_MAS_API_PORT}"
 echo "  gateway       :${GW_PORT}"
 echo ""
 echo "停止全栈： bash ${REPO_ROOT}/stop-all.sh"

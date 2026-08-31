@@ -5,6 +5,8 @@
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck disable=SC1091
+source "$REPO_ROOT/shared/deploy-scripts/load-model-env.sh"
 BACKEND_DIR="$REPO_ROOT/apps/dialogue/backend"
 FRONTEND_DIR="$REPO_ROOT/apps/dialogue/frontend"
 SESSION="${SESSION:-med-display-backend}"
@@ -41,4 +43,4 @@ if [[ "${SKIP_MED_MAS_STOP:-0}" != "1" ]]; then
   bash "$SCRIPT_DIR/stop-med-mas.sh" || true
 fi
 
-echo "Stop done. Check: ss -tln | grep -E ':5140|:8110|:5141|:8111|:5142|:8112|:81'"
+echo "Stop done. Check: ss -tln | grep -E ':${DIALOGUE_FRONTEND_PORT}|:${DIALOGUE_BACKEND_PORT}|:${MED_TRAUMA_FRONTEND_PORT}|:${MED_TRAUMA_API_PORT}|:${MED_MAS_FRONTEND_PORT}|:${MED_MAS_API_PORT}'"

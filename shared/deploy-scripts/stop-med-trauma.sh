@@ -3,6 +3,8 @@
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# shellcheck disable=SC1091
+source "$REPO_ROOT/shared/deploy-scripts/load-model-env.sh"
 APP_DIR="$REPO_ROOT/apps/med-trauma"
 SESSION="${MED_TRAUMA_SESSION:-med-trauma}"
 
@@ -24,9 +26,9 @@ else
 fi
 
 pkill -f "$APP_DIR/backend.*uvicorn" 2>/dev/null || true
-pkill -f "uvicorn main:app.*8111" 2>/dev/null || true
+pkill -f "uvicorn main:app.*${MED_TRAUMA_API_PORT}" 2>/dev/null || true
 pkill -f "vite.*$APP_DIR/frontend" 2>/dev/null || true
-fuser -k 8111/tcp 2>/dev/null || true
-fuser -k 5141/tcp 2>/dev/null || true
+fuser -k "${MED_TRAUMA_API_PORT}/tcp" 2>/dev/null || true
+fuser -k "${MED_TRAUMA_FRONTEND_PORT}/tcp" 2>/dev/null || true
 
-echo "Med-trauma stop done. Check: ss -tln | grep -E ':5141|:8111'"
+echo "Med-trauma stop done. Check: ss -tln | grep -E ':${MED_TRAUMA_FRONTEND_PORT}|:${MED_TRAUMA_API_PORT}'"

@@ -15,6 +15,7 @@ import useToast from './hooks/useToast';
 import useThemePreference from './hooks/useThemePreference';
 import useViewport from './hooks/useViewport';
 import useViewRoute from './hooks/useViewRoute';
+import { onViteDevServer, viteSiblingUrl, MED_MAS_FE_PORT } from './appNav';
 import useWarTraumaAnalysis from './hooks/useWarTraumaAnalysis';
 import {
   API_BASE,
@@ -71,7 +72,7 @@ const DEFAULT_ANALYSIS_MODEL = '';
 /** offline 构建设 VITE_ENABLE_MED_MAS=false；301 默认保留重症入口 */
 const ENABLE_MED_MAS = import.meta.env.VITE_ENABLE_MED_MAS !== 'false';
 
-/** 多源输入辅助诊疗（med-mas）。网关同域 /med-mas/；直连 trauma 时跳 :5142 */
+/** 多源输入辅助诊疗（med-mas）。网关同域 /med-mas/；Vite 开发前端直连时跳 :5142 */
 function openMedMasApp() {
   if (!ENABLE_MED_MAS) return;
   const configured = (import.meta.env.VITE_MED_MAS_APP_URL && String(import.meta.env.VITE_MED_MAS_APP_URL).trim())
@@ -81,11 +82,9 @@ function openMedMasApp() {
     window.location.assign(configured);
     return;
   }
-  const { protocol, hostname, port } = window.location;
-  const onGateway = !port || port === '80' || port === '443' || port === '4080';
-  const target = onGateway
-    ? '/med-mas/'
-    : `${protocol}//${hostname}:5142/med-mas/`;
+  const target = onViteDevServer()
+    ? viteSiblingUrl(MED_MAS_FE_PORT, '/med-mas/')
+    : '/med-mas/';
   window.location.assign(target);
 }
 

@@ -11,6 +11,9 @@ lxml>=5.0.0
 pypdf>=5.0.0
 PyMuPDF>=1.24.0
 pydicom>=3.0.0
+pylibjpeg>=2.0
+pylibjpeg-libjpeg>=2.0
+python-gdcm>=3.0.10
 wfdb>=4.1.0
 
 # 备用入口 serve.py 仍依赖以下包

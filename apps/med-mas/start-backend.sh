@@ -15,8 +15,8 @@ if [[ ! -f .env ]]; then
 fi
 
 # Prefer med-mas conda env
-if [[ -x /ultrafast_share/huojianfan/conda/envs/med-mas/bin/python ]]; then
-  PYTHON=/ultrafast_share/huojianfan/conda/envs/med-mas/bin/python
+if [[ -x /ultrafast_share/chenchi_group/huojianfan/conda/envs/med-mas/bin/python ]]; then
+  PYTHON=/ultrafast_share/chenchi_group/huojianfan/conda/envs/med-mas/bin/python
 elif [[ -x "$ROOT/.venv/bin/python" ]]; then
   PYTHON="$ROOT/.venv/bin/python"
 else
@@ -44,7 +44,7 @@ if [[ -f "$REPO_ROOT/shared/deploy-scripts/load-model-env.sh" ]]; then
   export LLM_API_KEY="${VLLM_API_KEY:-${LLM_API_KEY:-EMPTY}}"
 fi
 
-PORT="${APP_PORT:-8112}"
+PORT="${MED_MAS_API_PORT:-${APP_PORT:-8112}}"
 HOST="${APP_HOST:-0.0.0.0}"
 echo "启动 med-mas 后端 → http://127.0.0.1:${PORT}/docs  (RAG_ENABLED=${RAG_ENABLED:-false})"
 echo "  Builtin model fallback: ${LLM_MODEL_NAME:-?} @ ${LLM_API_BASE:-?}"

@@ -4,12 +4,12 @@
  *
  * Routes:
  *   /                      → 302 /dialogue/
- *   /dialogue/             → Vite :5140
- *   /med-trauma/           → Vite :5141
- *   /med-mas/              → Vite :5142
- *   /api/dialogue/*        → :8110 (strip /api/dialogue)
- *   /api/med-trauma/*      → :8111 (strip /api/med-trauma)
- *   /api/med-mas/*         → :8112 (/api/med-mas/X → /api/X；healthz 特例)
+ *   /dialogue/             → Vite (DIALOGUE_FE, default :5140)
+ *   /med-trauma/           → Vite (TRAUMA_FE, default :5141)
+ *   /med-mas/              → Vite (MED_MAS_FE, default :5142)
+ *   /api/dialogue/*        → DIALOGUE_BE (default :8110)
+ *   /api/med-trauma/*      → TRAUMA_BE (default :8111)
+ *   /api/med-mas/*         → MED_MAS_BE (default :8112)
  */
 import http from 'node:http';
 import path from 'node:path';
@@ -137,7 +137,8 @@ server.on('error', (err) => {
     console.error(`  GATEWAY_PORT=4080 bash start-gateway.sh`);
     console.error(`  or: sudo GATEWAY_PORT=80 bash start-gateway.sh`);
   } else if (err && err.code === 'EADDRINUSE') {
-    console.error(`Port ${PORT} already in use.`);
+    console.error(`Port ${PORT} already in use. Set GATEWAY_PORT in .env or:`);
+    console.error(`  GATEWAY_PORT=<free-port> bash start-gateway.sh`);
   } else {
     console.error(err);
   }
